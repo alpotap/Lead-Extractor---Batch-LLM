@@ -122,7 +122,7 @@ NOTE: if you add multiple sources for the same company - all details will be mer
 1. From URL (Slow because you do one at a time)
    The tool downloads the HTML file and processes it automatically. There is a 10 second cooldown to let the page load before its is downloaded.
    
-   1. Navigate to **Add a source**
+   1. Hover over the **Companies** tab and choose **Add Company Source**
    
    2. Select **Fetch from URL**
    
@@ -152,7 +152,7 @@ NOTE: if you add multiple sources for the same company - all details will be mer
    
       ![](assets/2026-10-21-13-00-24-image.png)
 * Filesystem events trigger source preparation as files arrive; a two-second fallback scan catches missed events and network-folder changes. HTML is parsed into `LeadData/ingest/parsed` independently of AI processing, then waits there for the extraction worker. The worker sends no more than 40 model requests per minute.
-4. Add a record manually (Who has time for that, really?)
+4. Add a record manually (Who has time for that, really?) — hover over **Companies** and choose **Create Company Manually**.
    ![](assets/2026-11-19-13-48-39-image.png)
 
 <!-- Screenshot: Companies and Add a source tabs -->
@@ -179,6 +179,8 @@ NOTE: if you add multiple sources for the same company - all details will be mer
 
 7. Use **Archive** on a company record to hide it from the default company list. Archived companies remain available for duplicate matching when new sources are processed. Expand **Advanced search** and turn on **Show archived** to find or restore one.
 
+8. Use **Delete company** to permanently remove a company record (and its CRM data). You must type the company's exact name to confirm — this cannot be undone, so archive instead if you just want it out of the way.
+
 <!-- Screenshot: company details and follow-up controls -->
 
 #### Pro tips:
@@ -188,6 +190,20 @@ NOTE: if you add multiple sources for the same company - all details will be mer
 - If the business has a separate page for business hours, save it too. The tool merges all data under the same business so you can have multiple pages to enrich a single entry.
 
 <!-- Screenshot: category and subcategory manager -->
+
+### 3. Manage contacts
+
+The **Contacts** tab tracks people separately from companies — useful for leads you meet outside a company page, like a forum post or a social media DM.
+
+1. Open **Contacts** and click **New contact**.
+
+2. Fill in the fields by hand, or use the **Extract with AI** panel: paste a public profile URL (the app fetches it the same way it fetches a company source) or paste raw text (e.g. OCR'd from a screenshot, or a copied conversation) and press **Extract**. The AI fills in first/last name, emails, phones, websites, profile URLs, and a short general-info note — review the draft and press **Save** to keep it.
+
+3. Each of **Profile URLs**, **Websites**, **Emails**, and **Phones** supports multiple values. One field is shown by default; press **+** to add another, or **×** to remove one.
+
+4. To add more information to a contact later — a new website you found, a topic from a DM — paste it into **Outreach history** and press **Add history entry**. This logs the raw text as a timestamped entry *and* asks the AI to catalog any new emails, websites, URLs, or topics straight into the contact's fields. If the AI endpoint is unreachable, the entry is still logged; nothing is lost, you can add the details by hand later.
+
+5. Use **Delete contact** to permanently remove a contact record. You must type the contact's exact name to confirm.
 
 ## More detail
 

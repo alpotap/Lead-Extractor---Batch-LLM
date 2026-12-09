@@ -15,6 +15,10 @@ EXTRACTION_SCHEMA: dict[str, Any] = {
     "social_links": [{"name": "", "url": ""}],
     "opening_hours": [{"day": "", "hours": ""}],
 }
+CONTACT_EXTRACTION_TEMPLATE: dict[str, Any] = {
+    "first_name": "", "last_name": "", "emails": [], "phones": [], "websites": [],
+    "profile_urls": [], "organization_category": "", "subcategory": "", "general_info": "",
+}
 
 
 def _string_list(value: Any) -> list[str]:

@@ -100,7 +100,7 @@ def data_root(settings: dict[str, Any]) -> Path:
     else:
         root = base
     for folder in (
-        "ingest/incoming", "ingest/archived", "ingest/parsed", "extracted", "companies", "crm",
+        "ingest/incoming", "ingest/archived", "ingest/parsed", "extracted", "companies", "crm", "contacts",
         "logs", "backups", "review",
     ):
         (root / folder).mkdir(parents=True, exist_ok=True)
@@ -170,6 +170,7 @@ def data_folder_summary(settings: dict[str, Any], folder_id: str) -> dict[str, A
     incoming = root / "ingest" / "incoming"
     queued = root / "ingest" / "parsed"
     company_count = len(list((root / "companies").glob("*.json")))
+    contact_count = len(list((root / "contacts").glob("*.json")))
     review_count = len(list((root / "review").glob("*.review.json")))
     incoming_count = sum(1 for path in incoming.iterdir() if path.is_file()) if incoming.exists() else 0
     queued_count = sum(1 for path in queued.glob("*.parsed.txt") if (incoming / path.name.removesuffix(".parsed.txt")).exists()) if queued.exists() else 0
@@ -178,6 +179,7 @@ def data_folder_summary(settings: dict[str, Any], folder_id: str) -> dict[str, A
         "has_data": bool(files),
         "file_count": len(files),
         "company_count": company_count,
+        "contact_count": contact_count,
         "review_count": review_count,
         "incoming_count": incoming_count,
         "queued_count": queued_count,

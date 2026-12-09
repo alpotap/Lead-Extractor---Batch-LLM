@@ -206,13 +206,18 @@ def _decode_html(raw: bytes) -> str:
     return raw.decode("utf-8", errors="replace")
 
 
+def html_to_text(html: str) -> str:
+    """Extract the same readable, link-annotated plaintext used for LLM extraction."""
+    parser = _VisibleHTMLText()
+    parser.feed(html)
+    parser.close()
+    return parser.text()
+
+
 def prepare_html(source: Path, parsed_dir: Path) -> tuple[str, Path]:
     """Write the exact readable text used for extraction to an auditable TXT file."""
     raw = source.read_bytes()
-    parser = _VisibleHTMLText()
-    parser.feed(_decode_html(raw))
-    parser.close()
-    text = parser.text()
+    text = html_to_text(_decode_html(raw))
     if not text:
         raise ValueError("HTML preparation produced no readable text; original source was retained")
     parsed_path = parsed_dir / f"{source.name}.parsed.txt"

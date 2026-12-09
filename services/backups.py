@@ -17,9 +17,9 @@ from services.storage import data_base, list_data_folders, write_json
 
 ARCHIVE_FORMAT = "lead-extractor-data-v2"
 _LEGACY_ARCHIVE_FORMAT = "lead-extractor-data-v1"
-_VISIBLE_ROOT_ITEMS = ("companies", "crm", "review", "categories.json")
+_VISIBLE_ROOT_ITEMS = ("companies", "crm", "contacts", "review", "categories.json")
 _LEGACY_SOURCE_ROOT_ITEMS = ("ingest/archived", "ingest/incoming")
-_OWNED_ROOT_ITEMS = ("companies", "crm", "review", "ingest", "extracted", "logs", "backups", "categories.json", "folders.json")
+_OWNED_ROOT_ITEMS = ("companies", "crm", "contacts", "review", "ingest", "extracted", "logs", "backups", "categories.json", "folders.json")
 
 
 def create_data_archive(

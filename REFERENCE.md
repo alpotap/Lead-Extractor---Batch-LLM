@@ -42,6 +42,16 @@ The following example is fictional and uses a reserved `.example` domain.
 <!-- Screenshot: rebuild controls and progress -->
 
 
+## Contacts
+
+Contacts are stored independently of companies, one JSON file per contact under `LeadData/contacts/`. `profile_urls`, `websites`, `emails`, and `phones` are each stored as a list; the first item of each list is mirrored into a singular field (`profile_url`, `website`, `email`, `phone`) for backward-compatible display and search. Manually entered values are kept as entered, including duplicates — the app does not deduplicate what you type by hand.
+
+**AI extraction** (new contact draft, or an outreach history entry) calls the same configured AI endpoint used for companies, but as a single, unchunked request focused on one person: name, emails, phones, websites, profile URLs, an organization category/subcategory when clearly tied to a company, and a short general-info narrative (how/where you met, topics discussed — not a verbatim transcript). A profile URL is fetched server-side with the same headless-browser capture used for company sources; pasted text is used as-is. Values the AI returns are de-duplicated (case-insensitive) before merging.
+
+**Outreach history** entries are always logged as raw timestamped text, independent of whether AI enrichment succeeds. If the AI endpoint is unreachable or returns an error, the entry is still saved and the request reports no new fields added — nothing is lost, and the enrichment can be retried by adding another entry later. On success, new emails/websites/URLs/topics are merged directly into the contact's fields (duplicates skipped) with no separate confirmation step.
+
+Browser back/forward (including a mouse's side buttons) navigates between tabs and detail views. This is implemented with hash-based client-side routing (`pushState`/`popstate` against `location.hash`) rather than real paths, since the backend only serves one route (`GET /`) and has no catch-all handler for arbitrary paths.
+
 `config/settings.json` controls `data_path`. The default is `~/LeadData`, outside this repository. The application creates this structure automatically:
 
 ```text
@@ -52,6 +62,7 @@ LeadData/
   extracted/         # successful extraction JSON, before company merging
   companies/         # extracted company records
   crm/               # manually maintained CRM records
+  contacts/          # individual contact records
   review/            # errors and low-confidence extractions
   logs/              # rotating application and raw AI request logs
   backups/

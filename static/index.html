@@ -48,15 +48,16 @@
 
         <!-- Navigation Tabs -->
         <nav class="hidden md:flex items-center gap-1">
-          <button onclick="switchTab('companies')" id="nav-companies" class="nav-tab px-3 py-2 rounded-lg text-sm font-semibold transition text-brand-600 bg-brand-50">
-            🏢 Companies <span id="badge-companies-count" class="ml-1 text-xs px-1.5 py-0.2 bg-brand-100 text-brand-700 rounded-full font-bold">0</span>
-          </button>
-          <button onclick="switchTab('add-source')" id="nav-add-source" class="nav-tab px-3 py-2 rounded-lg text-sm font-medium transition text-slate-600 hover:text-slate-900 hover:bg-slate-100">
-            ➕ Add a Source
-          </button>
-          <button onclick="switchTab('manual-lead')" id="nav-manual-lead" class="nav-tab px-3 py-2 rounded-lg text-sm font-medium transition text-slate-600 hover:text-slate-900 hover:bg-slate-100">
-            ✍️ Create Lead Manually
-          </button>
+          <div class="relative group">
+            <button onclick="switchTab('companies')" id="nav-companies" class="nav-tab px-3 py-2 rounded-lg text-sm font-semibold transition text-brand-600 bg-brand-50">
+              🏢 Companies <span id="badge-companies-count" class="ml-1 text-xs px-1.5 py-0.2 bg-brand-100 text-brand-700 rounded-full font-bold">0</span>
+            </button>
+            <div class="absolute left-0 top-full z-20 hidden w-56 flex-col gap-1 rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg group-hover:flex">
+              <button onclick="switchTab('add-source')" id="nav-add-source" class="nav-tab w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition text-slate-600 hover:text-slate-900 hover:bg-slate-100">➕ Add Company Source</button>
+              <button onclick="switchTab('manual-lead')" id="nav-manual-lead" class="nav-tab w-full text-left px-3 py-2 rounded-lg text-sm font-medium transition text-slate-600 hover:text-slate-900 hover:bg-slate-100">✍️ Create Company Manually</button>
+            </div>
+          </div>
+          <button onclick="switchTab('contacts')" id="nav-contacts" class="nav-tab px-3 py-2 rounded-lg text-sm font-medium transition text-slate-600 hover:text-slate-900 hover:bg-slate-100">👤 Contacts <span id="badge-contacts-count" class="ml-1 text-xs px-1.5 py-0.2 bg-brand-100 text-brand-700 rounded-full font-bold">0</span></button>
           <button onclick="switchTab('categories')" id="nav-categories" class="nav-tab px-3 py-2 rounded-lg text-sm font-medium transition text-slate-600 hover:text-slate-900 hover:bg-slate-100">
             🏷️ Categories
           </button>
@@ -106,6 +107,52 @@
   <main class="w-full px-4 sm:px-6 lg:px-8 py-6 flex-1">
 
     <!-- ========================================== -->
+    <!-- TAB: CONTACTS -->
+    <div id="tab-contacts" class="tab-content hidden">
+      <section id="contacts-list-view" class="space-y-4">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-3">
+          <input id="contacts-search" oninput="loadContacts()" placeholder="Search contacts…" class="flex-1 text-sm border border-slate-300 rounded-lg px-3 py-2">
+          <select id="contacts-status-filter" onchange="loadContacts()" class="text-sm border border-slate-300 rounded-lg px-3 py-2"><option value="">All statuses</option></select>
+          <select id="contacts-category-filter" onchange="loadContacts()" class="text-sm border border-slate-300 rounded-lg px-3 py-2"><option value="">All categories</option></select>
+          <select id="contacts-subcategory-filter" onchange="loadContacts()" class="text-sm border border-slate-300 rounded-lg px-3 py-2"><option value="">All subcategories</option></select>
+          <button onclick="newContact()" class="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold">＋ Add contact</button>
+        </div>
+        <div id="contacts-count" class="text-xs text-slate-500"></div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-slate-500"><tr><th class="px-4 py-3">Name</th><th class="px-4 py-3">Category</th><th class="px-4 py-3">Subcategory</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Profile</th><th class="px-4 py-3">Phone</th><th class="px-4 py-3">Next follow-up</th></tr></thead><tbody id="contacts-tbody" class="divide-y divide-slate-100"></tbody></table></div>
+      </section>
+      <section id="contact-detail-view" class="hidden space-y-5">
+        <div class="flex items-center justify-between border-b pb-4"><button onclick="closeContactDetail()" class="px-3 py-2 rounded-lg bg-brand-50 text-brand-700 font-semibold">← Back to Contacts</button><h2 id="contact-detail-title" class="text-xl font-bold"></h2><div class="flex gap-2"><button id="contact-delete-btn" onclick="deleteContact()" class="hidden px-4 py-2 rounded-lg border border-rose-200 text-rose-600 font-semibold hover:bg-rose-50">Delete contact</button><button onclick="saveContact()" class="px-4 py-2 rounded-lg bg-brand-600 text-white font-semibold">Save contact</button></div></div>
+        <div class="grid lg:grid-cols-3 gap-5">
+          <div class="lg:col-span-2 space-y-5">
+            <div class="bg-white p-5 rounded-xl border space-y-4"><h3 class="font-bold">Contact information</h3><div class="grid sm:grid-cols-2 gap-3">
+              <label class="text-xs text-slate-500">First name<input id="contact-first-name" class="mt-1 w-full border rounded-lg p-2 text-sm"></label><label class="text-xs text-slate-500">Last name<input id="contact-last-name" class="mt-1 w-full border rounded-lg p-2 text-sm"></label>
+              <div class="text-xs text-slate-500">Profile URLs<div id="contact-profile-urls" class="mt-1 space-y-2"></div><button type="button" onclick="addMultiValueField('contact-profile-urls')" class="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-700">＋ Add profile URL</button></div>
+              <div class="text-xs text-slate-500">Websites<div id="contact-websites" class="mt-1 space-y-2"></div><button type="button" onclick="addMultiValueField('contact-websites')" class="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-700">＋ Add website</button></div>
+              <div class="text-xs text-slate-500">Emails<div id="contact-emails" class="mt-1 space-y-2"></div><button type="button" onclick="addMultiValueField('contact-emails')" class="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-700">＋ Add email</button></div>
+              <div class="text-xs text-slate-500">Phones<div id="contact-phones" class="mt-1 space-y-2"></div><button type="button" onclick="addMultiValueField('contact-phones')" class="mt-2 text-xs font-semibold text-brand-600 hover:text-brand-700">＋ Add phone</button></div>
+              <label class="text-xs text-slate-500">Category<select id="contact-category" onchange="onContactCategoryChange()" class="mt-1 w-full border rounded-lg p-2 text-sm"></select></label><label class="text-xs text-slate-500">Subcategory<select id="contact-subcategory" class="mt-1 w-full border rounded-lg p-2 text-sm"></select></label>
+            </div><label class="block text-xs text-slate-500">General information and facts<textarea id="contact-general-info" rows="5" class="mt-1 w-full border rounded-lg p-2 text-sm" placeholder="Ongoing context, preferences, needs, and facts…"></textarea></label></div>
+            <div id="contact-outreach-card" class="bg-white p-5 rounded-xl border space-y-3">
+              <h3 class="font-bold">Outreach history</h3>
+              <p class="text-xs text-slate-500">Paste a conversation, call notes, or OCR text. It's logged below as-is, and the AI will catalog any new emails, phones, websites, profile URLs, and context straight into this contact.</p>
+              <input id="contact-outreach-url" placeholder="https://… (optional URL found in the conversation)" class="w-full border rounded-lg p-2 text-sm">
+              <textarea id="contact-outreach-text" rows="7" class="w-full border rounded-lg p-3 text-sm" placeholder="Paste call transcript, chat, or outreach notes…"></textarea>
+              <button onclick="addContactOutreach()" id="contact-outreach-btn" class="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold">Add history entry</button>
+              <div id="contact-outreach-list" class="space-y-3"></div>
+            </div>
+            <div id="contact-extract-panel" class="hidden bg-white p-5 rounded-xl border border-dashed border-brand-300 space-y-3">
+              <h3 class="font-bold">Extract with AI</h3>
+              <p class="text-xs text-slate-500">Paste a public profile URL (no login required), or paste text/OCR from a screenshot or conversation, then let the AI fill in the fields above for you to review before saving.</p>
+              <input id="contact-extract-url" placeholder="https://… (optional public profile URL)" class="w-full border rounded-lg p-2 text-sm">
+              <textarea id="contact-extract-text" rows="6" class="w-full border rounded-lg p-2 text-sm" placeholder="Paste conversation, OCR text, or notes…"></textarea>
+              <button type="button" onclick="extractContactFromSource()" id="contact-extract-btn" class="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold">Extract into fields</button>
+            </div>
+          </div>
+          <div class="bg-white p-5 rounded-xl border h-fit space-y-4"><h3 class="font-bold">Follow-up</h3><label class="block text-xs text-slate-500">Status<select id="contact-status" class="mt-1 w-full border rounded-lg p-2 text-sm"><option>New</option><option>Researching</option><option>Contacted</option><option>Interested</option><option>Demo Scheduled</option><option>Customer</option><option>Not Interested</option></select></label><label class="block text-xs text-slate-500">Last contacted<input id="contact-last-contacted" type="date" class="mt-1 w-full border rounded-lg p-2 text-sm"></label><label class="block text-xs text-slate-500">Next follow-up<input id="contact-next-followup" type="date" class="mt-1 w-full border rounded-lg p-2 text-sm"></label></div>
+        </div>
+      </section>
+    </div>
+
     <!-- TAB 1: COMPANIES LIST & DETAIL VIEW       -->
     <!-- ========================================== -->
     <div id="tab-companies" class="tab-content">
@@ -285,6 +332,9 @@
             <button id="detail-archive-btn" onclick="toggleArchiveCurrent()" class="px-3 py-1.5 border border-slate-300 rounded-lg text-sm font-medium hover:bg-slate-50 transition">
               Archive
             </button>
+            <button onclick="deleteCompany()" class="px-3 py-1.5 border border-rose-200 text-rose-600 rounded-lg text-sm font-medium hover:bg-rose-50 transition">
+              Delete company
+            </button>
           </div>
         </div>
 
@@ -362,6 +412,11 @@
                   Save Company Changes
                 </button>
               </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-3">
+              <h3 class="text-base font-bold text-slate-900 border-b pb-2">Social Media Links</h3>
+              <div id="detail-social-links" class="grid sm:grid-cols-2 gap-2"></div>
             </div>
 
             <!-- People & Contacts Table -->
@@ -457,7 +512,7 @@
     <div id="tab-add-source" class="tab-content hidden w-full max-w-5xl mx-auto">
       <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
         <div>
-          <h2 class="text-xl font-bold text-slate-900">Add Source Material</h2>
+          <h2 class="text-xl font-bold text-slate-900">Add Company Source</h2>
           <p class="text-sm text-slate-500 mt-1">Extract lead data automatically from live URLs or pasted webpage text.</p>
         </div>
 
@@ -498,7 +553,7 @@
     <div id="tab-manual-lead" class="tab-content hidden w-full max-w-5xl mx-auto">
       <div class="bg-white p-6 rounded-xl border border-slate-200 shadow-sm space-y-6">
         <div>
-          <h2 class="text-xl font-bold text-slate-900">Create Lead Manually</h2>
+          <h2 class="text-xl font-bold text-slate-900">Create Company Manually</h2>
           <p class="text-sm text-slate-500 mt-1">Directly add a new company record without needing an extraction or webpage fetch.</p>
         </div>
 
@@ -846,6 +901,7 @@
     let currentTab = 'companies';
     let currentCompanyId = null;
     let currentCompanyData = null;
+    let currentContact = null;
     let searchDebounceTimer = null;
     let sortDescending = false;
     let secondarySortDescending = false;
@@ -873,6 +929,12 @@
       loadCompanies(1);
       setInterval(fetchStatus, 30000);
       setInterval(fetchProcessingStatus, 5000);
+
+      if (location.hash && location.hash !== '#companies') {
+        applyRoute(parseRouteFromHash());
+      } else {
+        history.replaceState(currentRouteState(), '', routeHash(currentRouteState()));
+      }
 
       // Close popovers on click outside
       document.addEventListener('click', (e) => {
@@ -1030,7 +1092,7 @@
 
       let confirmation = '';
       if (summary.has_data) {
-        const details = `${summary.company_count} companies, ${summary.review_count} review items, ${summary.queued_count} parsed queue items, and ${summary.file_count} data files`;
+        const details = `${summary.company_count} companies, ${summary.contact_count || 0} contacts, ${summary.review_count} review items, ${summary.queued_count} parsed queue items, and ${summary.file_count} data files`;
         if (!confirm(`Delete “${summary.name}” and its data? It contains ${details}. This cannot be undone.`)) return;
         confirmation = prompt(`Second confirmation: type the folder name exactly to permanently delete “${summary.name}”.`);
         if (confirmation === null || confirmation.trim() !== summary.name) {
@@ -1078,7 +1140,7 @@
     }
 
     // Tabs
-    function switchTab(tab) {
+    function switchTab(tab, fromHistory = false) {
       currentTab = tab;
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
       document.querySelectorAll('.nav-tab').forEach(el => {
@@ -1094,12 +1156,324 @@
         navEl.classList.add('text-brand-600', 'bg-brand-50', 'font-semibold');
         navEl.classList.remove('text-slate-600', 'font-medium');
       }
+      if (tab === 'add-source' || tab === 'manual-lead') {
+        const companiesNav = document.getElementById('nav-companies');
+        companiesNav.classList.add('text-brand-600', 'bg-brand-50', 'font-semibold');
+        companiesNav.classList.remove('text-slate-600', 'font-medium');
+      }
 
       if (tab === 'companies' && currentCompanyId) {
-        closeCompanyDetail();
+        closeCompanyDetail(true);
+      }
+      if (tab === 'contacts' && currentContact) {
+        closeContactDetail(true);
       }
       if (tab === 'review') loadReviewQueue();
       if (tab === 'categories') loadCategories();
+      if (tab === 'contacts') loadContacts();
+
+      if (!fromHistory) pushRoute();
+    }
+
+    // ==========================================
+    // BROWSER BACK/FORWARD (incl. mouse side buttons)
+    // ==========================================
+    function currentRouteState() {
+      return {
+        tab: currentTab,
+        companyId: currentTab === 'companies' ? currentCompanyId : null,
+        contactId: currentTab === 'contacts' && currentContact && !currentContact.draft ? currentContact.contact_id : null,
+      };
+    }
+
+    function routeHash(state) {
+      if (state.tab === 'companies' && state.companyId) return `#companies/${encodeURIComponent(state.companyId)}`;
+      if (state.tab === 'contacts' && state.contactId) return `#contacts/${encodeURIComponent(state.contactId)}`;
+      return `#${state.tab}`;
+    }
+
+    function pushRoute() {
+      const state = currentRouteState();
+      history.pushState(state, '', routeHash(state));
+    }
+
+    function parseRouteFromHash() {
+      const hash = location.hash.replace(/^#\/?/, '');
+      const [tab, id] = hash.split('/');
+      const resolvedTab = tab || 'companies';
+      return {
+        tab: resolvedTab,
+        companyId: resolvedTab === 'companies' && id ? decodeURIComponent(id) : null,
+        contactId: resolvedTab === 'contacts' && id ? decodeURIComponent(id) : null,
+      };
+    }
+
+    function applyRoute(state) {
+      const tab = state.tab || 'companies';
+      switchTab(tab, true);
+      if (tab === 'companies' && state.companyId) {
+        openCompanyDetail(state.companyId, true);
+      } else if (tab === 'contacts' && state.contactId) {
+        openContact(state.contactId, true);
+      }
+    }
+
+    window.addEventListener('popstate', (event) => {
+      applyRoute(event.state || parseRouteFromHash());
+    });
+
+    async function loadContacts() {
+      const params = new URLSearchParams({query: document.getElementById('contacts-search').value, status: document.getElementById('contacts-status-filter').value, category: document.getElementById('contacts-category-filter').value, subcategory: document.getElementById('contacts-subcategory-filter').value});
+      try {
+        const response = await fetch(`/api/contacts?${params}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not load contacts');
+        const filter = document.getElementById('contacts-status-filter');
+        const selected = filter.value;
+        filter.innerHTML = '<option value="">All statuses</option>' + data.statuses.map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+        filter.value = selected;
+        const categoryFilter = document.getElementById('contacts-category-filter');
+        const selectedCategory = categoryFilter.value;
+        categoryFilter.innerHTML = '<option value="">All categories</option>' + (data.categories || []).map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s.replace(/_/g, ' '))}</option>`).join('');
+        categoryFilter.value = selectedCategory;
+        const subcategoryFilter = document.getElementById('contacts-subcategory-filter');
+        const selectedSubcategory = subcategoryFilter.value;
+        subcategoryFilter.innerHTML = '<option value="">All subcategories</option>' + (data.subcategories || []).map(s => `<option value="${escapeHtml(s)}">${escapeHtml(s.replace(/_/g, ' '))}</option>`).join('');
+        subcategoryFilter.value = selectedSubcategory;
+        document.getElementById('contacts-count').textContent = `${data.total} contacts`;
+        document.getElementById('contacts-tbody').innerHTML = data.contacts.map(c => {
+          const name = `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Unnamed contact';
+          const profiles = c.profile_urls || (c.profile_url ? [c.profile_url] : []);
+          const phones = c.phones || (c.phone ? [c.phone] : []);
+          return `<tr onclick="openContact('${escapeJs(c.contact_id)}')" class="cursor-pointer hover:bg-brand-50/50"><td class="px-4 py-3 font-semibold">${escapeHtml(name)}</td><td class="px-4 py-3">${escapeHtml((c.organization_category || '').replace(/_/g, ' ') || '—')}</td><td class="px-4 py-3">${escapeHtml((c.subcategory || '').replace(/_/g, ' ') || '—')}</td><td class="px-4 py-3"><span class="badge ${getStatusBadge(c.status)}">${escapeHtml(c.status || 'New')}</span></td><td class="px-4 py-3">${profiles.length ? `<button onclick="event.stopPropagation(); openContactUrl('${escapeJs(profiles[0])}')" class="text-brand-600 underline">Open profile${profiles.length > 1 ? ` (+${profiles.length - 1})` : ''}</button>` : '—'}</td><td class="px-4 py-3">${escapeHtml(phones[0] || '—')}${phones.length > 1 ? ` (+${phones.length - 1})` : ''}</td><td class="px-4 py-3">${escapeHtml(c.next_followup || '—')}</td></tr>`;
+        }).join('') || '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No contacts yet. Add one to start tracking outreach.</td></tr>';
+      } catch (error) { toast(error.message, 'error'); }
+    }
+
+    const MULTI_VALUE_FIELD_OPTS = {
+      'contact-profile-urls': {inputType: 'url', placeholder: 'https://…', openable: true, openLabel: 'Open profile URL'},
+      'contact-websites': {inputType: 'url', placeholder: 'https://…', openable: true, openLabel: 'Open website'},
+      'contact-emails': {inputType: 'email', placeholder: 'name@example.com', openable: false},
+      'contact-phones': {inputType: 'tel', placeholder: '+1 555 0100', openable: false},
+    };
+
+    function renderMultiValueField(containerId, values) {
+      const opts = MULTI_VALUE_FIELD_OPTS[containerId] || {};
+      const container = document.getElementById(containerId);
+      const entries = values.length ? values : [''];
+      container.innerHTML = entries.map((value, index) => `<div class="flex gap-2"><input type="${opts.inputType || 'text'}" value="${escapeHtml(value)}" placeholder="${escapeHtml(opts.placeholder || '')}" class="min-w-0 flex-1 border rounded-lg p-2 text-sm" aria-label="Entry ${index + 1}">${opts.openable ? `<button type="button" onclick="openContactUrlFromInput(this)" class="px-3 border rounded-lg text-sm hover:bg-slate-50" title="${escapeHtml(opts.openLabel || 'Open')}" aria-label="${escapeHtml(opts.openLabel || 'Open')}">↗</button>` : ''}<button type="button" onclick="removeMultiValueField(this, '${containerId}')" class="px-3 border rounded-lg text-sm text-slate-500 hover:bg-rose-50 hover:text-rose-600" title="Remove" aria-label="Remove">×</button></div>`).join('');
+    }
+
+    function addMultiValueField(containerId) {
+      const values = [...document.querySelectorAll(`#${containerId} input`)].map(input => input.value);
+      values.push('');
+      renderMultiValueField(containerId, values);
+      document.querySelector(`#${containerId} div:last-child input`)?.focus();
+    }
+
+    function removeMultiValueField(button, containerId) {
+      const inputs = [...document.querySelectorAll(`#${containerId} input`)];
+      const rowInput = button.parentElement.querySelector('input');
+      const values = inputs.filter(input => input !== rowInput).map(input => input.value);
+      renderMultiValueField(containerId, values);
+    }
+
+    function collectMultiValueField(containerId) {
+      return [...document.querySelectorAll(`#${containerId} input`)].map(input => input.value.trim()).filter(Boolean);
+    }
+
+    function setContactDraftUI(isDraft) {
+      document.getElementById('contact-extract-panel').classList.toggle('hidden', !isDraft);
+      document.getElementById('contact-outreach-card').classList.toggle('hidden', isDraft);
+      document.getElementById('contact-delete-btn').classList.toggle('hidden', isDraft);
+    }
+
+    async function newContact() {
+      currentContact = {draft: true, outreach: []};
+      document.getElementById('contacts-list-view').classList.add('hidden');
+      document.getElementById('contact-detail-view').classList.remove('hidden');
+      document.getElementById('contact-detail-title').textContent = 'New contact';
+      for (const id of ['contact-first-name','contact-last-name','contact-general-info','contact-last-contacted','contact-next-followup']) {
+        document.getElementById(id).value = '';
+      }
+      for (const id of ['contact-profile-urls','contact-websites','contact-emails','contact-phones']) renderMultiValueField(id, []);
+      document.getElementById('contact-status').value = 'New';
+      populateContactCategories('', '');
+      document.getElementById('contact-extract-url').value = '';
+      document.getElementById('contact-extract-text').value = '';
+      document.getElementById('contact-outreach-text').value = '';
+      document.getElementById('contact-outreach-url').value = '';
+      renderContactOutreach([]);
+      setContactDraftUI(true);
+    }
+
+    async function openContact(id, fromHistory = false) {
+      try {
+        const response = await fetch(`/api/contacts/${encodeURIComponent(id)}`);
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not open contact');
+        currentContact = data.contact;
+        document.getElementById('contacts-list-view').classList.add('hidden');
+        document.getElementById('contact-detail-view').classList.remove('hidden');
+        const c = currentContact;
+        document.getElementById('contact-detail-title').textContent = `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Contact';
+        const fields = {'contact-first-name':'first_name','contact-last-name':'last_name','contact-general-info':'general_info','contact-status':'status','contact-last-contacted':'last_contacted','contact-next-followup':'next_followup'};
+        for (const [element, key] of Object.entries(fields)) document.getElementById(element).value = (c[key] || '').slice(0, element.includes('contacted') || element.includes('followup') ? 10 : undefined);
+        renderMultiValueField('contact-profile-urls', c.profile_urls || (c.profile_url ? [c.profile_url] : []));
+        renderMultiValueField('contact-websites', c.websites || (c.website ? [c.website] : []));
+        renderMultiValueField('contact-emails', c.emails || (c.email ? [c.email] : []));
+        renderMultiValueField('contact-phones', c.phones || (c.phone ? [c.phone] : []));
+        populateContactCategories(c.organization_category || '', c.subcategory || '');
+        renderContactOutreach(c.outreach || []);
+        setContactDraftUI(false);
+        if (!fromHistory) pushRoute();
+      } catch (error) { toast(error.message, 'error'); }
+    }
+
+    function closeContactDetail(fromHistory = false) {
+      currentContact = null;
+      document.getElementById('contact-detail-view').classList.add('hidden');
+      document.getElementById('contacts-list-view').classList.remove('hidden');
+      loadContacts();
+      if (!fromHistory) pushRoute();
+    }
+
+    async function saveContact() {
+      if (!currentContact) return;
+      const fields = {'first_name':'contact-first-name','last_name':'contact-last-name','organization_category':'contact-category','subcategory':'contact-subcategory','general_info':'contact-general-info','status':'contact-status','last_contacted':'contact-last-contacted','next_followup':'contact-next-followup'};
+      const payload = {};
+      for (const [key, element] of Object.entries(fields)) payload[key] = document.getElementById(element).value.trim();
+      payload.profile_urls = collectMultiValueField('contact-profile-urls');
+      payload.websites = collectMultiValueField('contact-websites');
+      payload.emails = collectMultiValueField('contact-emails');
+      payload.phones = collectMultiValueField('contact-phones');
+      if (!payload.first_name && !payload.last_name) { toast('Enter a first or last name', 'error'); return; }
+      try {
+        const isDraft = Boolean(currentContact.draft);
+        const response = await fetch(isDraft ? '/api/contacts' : `/api/contacts/${encodeURIComponent(currentContact.contact_id)}`, {method:isDraft ? 'POST' : 'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not save contact');
+        currentContact = data.contact;
+        document.getElementById('contact-detail-title').textContent = `${payload.first_name} ${payload.last_name}`.trim() || 'Contact';
+        if (isDraft) setContactDraftUI(false);
+        toast('Contact saved', 'success');
+      } catch (error) { toast(error.message, 'error'); }
+    }
+
+    async function deleteContact() {
+      if (!currentContact || currentContact.draft) return;
+      const name = `${currentContact.first_name || ''} ${currentContact.last_name || ''}`.trim() || 'this contact';
+      if (!confirm(`Delete “${name}”? This cannot be undone.`)) return;
+      const confirmation = prompt(`Type the contact's name exactly to confirm permanent deletion: “${name}”`);
+      if (confirmation === null || confirmation.trim() !== name) {
+        toast('Name did not match. Nothing was deleted.', 'info');
+        return;
+      }
+      try {
+        const response = await fetch(`/api/contacts/${encodeURIComponent(currentContact.contact_id)}`, {method: 'DELETE'});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not delete contact');
+        toast('Contact deleted', 'success');
+        closeContactDetail();
+      } catch (error) { toast(error.message, 'error'); }
+    }
+
+    async function extractContactFromSource() {
+      const url = document.getElementById('contact-extract-url').value.trim();
+      const text = document.getElementById('contact-extract-text').value.trim();
+      if (!url && !text) { toast('Paste text or a profile URL first', 'error'); return; }
+      const button = document.getElementById('contact-extract-btn');
+      button.disabled = true;
+      button.textContent = 'Extracting…';
+      try {
+        const response = await fetch('/api/contacts/extract', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url, text})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not extract contact details');
+        const e = data.extracted;
+        if (e.first_name) document.getElementById('contact-first-name').value = e.first_name;
+        if (e.last_name) document.getElementById('contact-last-name').value = e.last_name;
+        if (e.general_info) document.getElementById('contact-general-info').value = e.general_info;
+        if (e.emails.length) renderMultiValueField('contact-emails', e.emails);
+        if (e.phones.length) renderMultiValueField('contact-phones', e.phones);
+        if (e.websites.length) renderMultiValueField('contact-websites', e.websites);
+        if (e.profile_urls.length) renderMultiValueField('contact-profile-urls', e.profile_urls);
+        if (e.organization_category) populateContactCategories(e.organization_category, e.subcategory || '');
+        toast('Fields filled in — review and save', 'success');
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Extract into fields';
+      }
+    }
+
+    function openContactUrlFromInput(button) {
+      const input = button.parentElement.querySelector('input');
+      openContactUrl(input?.value || '');
+    }
+
+    function openContactUrl(value) {
+      const raw = String(value || '').trim();
+      if (!raw) { toast('Enter a URL first', 'error'); return; }
+      const url = /^[a-z][a-z\d+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+      try {
+        const parsed = new URL(url);
+        if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Unsupported URL protocol');
+        window.open(parsed.href, '_blank', 'noopener,noreferrer');
+      } catch (error) { toast('Enter a valid website or profile URL', 'error'); }
+    }
+
+    function populateContactCategories(category, subcategory) {
+      const categorySelect = document.getElementById('contact-category');
+      const categories = Object.keys(taxonomyData || {}).sort((a, b) => a.localeCompare(b));
+      categorySelect.innerHTML = '<option value="">— Select Category —</option>' + categories.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item.replace(/_/g, ' '))}</option>`).join('');
+      categorySelect.value = categories.includes(category) ? category : '';
+      populateContactSubcategories(subcategory);
+    }
+
+    function populateContactSubcategories(selected = '') {
+      const category = document.getElementById('contact-category').value;
+      const select = document.getElementById('contact-subcategory');
+      const subcategories = taxonomyData[category] || [];
+      select.innerHTML = '<option value="">— Select Subcategory —</option>' + subcategories.map(item => `<option value="${escapeHtml(item)}">${escapeHtml(item.replace(/_/g, ' '))}</option>`).join('');
+      select.value = subcategories.includes(selected) ? selected : '';
+    }
+
+    function onContactCategoryChange() { populateContactSubcategories(''); }
+
+    function renderContactOutreach(entries) {
+      document.getElementById('contact-outreach-list').innerHTML = entries.map(entry => `<article class="border rounded-lg p-3 bg-slate-50"><div class="text-xs text-slate-400 mb-2">${escapeHtml(entry.created_at || '')}</div><div class="text-sm whitespace-pre-wrap break-words">${escapeHtml(entry.text || '')}</div>${entry.url ? `<div class="mt-1 text-xs"><a href="#" onclick="event.preventDefault(); openContactUrl('${escapeJs(entry.url)}')" class="text-brand-600 underline break-all">${escapeHtml(entry.url)}</a></div>` : ''}</article>`).join('') || '<p class="text-xs text-slate-400">No outreach history yet.</p>';
+    }
+
+    async function addContactOutreach() {
+      if (!currentContact) return;
+      const text = document.getElementById('contact-outreach-text').value.trim();
+      const url = document.getElementById('contact-outreach-url').value.trim();
+      if (!text && !url) { toast('Paste an outreach entry first', 'error'); return; }
+      const button = document.getElementById('contact-outreach-btn');
+      button.disabled = true;
+      button.textContent = 'Processing…';
+      try {
+        const response = await fetch(`/api/contacts/${encodeURIComponent(currentContact.contact_id)}/outreach`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, url})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not add history entry');
+        currentContact = data.contact;
+        document.getElementById('contact-outreach-text').value = '';
+        document.getElementById('contact-outreach-url').value = '';
+        document.getElementById('contact-last-contacted').value = (currentContact.last_contacted || '').slice(0,10);
+        document.getElementById('contact-general-info').value = currentContact.general_info || '';
+        renderMultiValueField('contact-profile-urls', currentContact.profile_urls || []);
+        renderMultiValueField('contact-websites', currentContact.websites || []);
+        renderMultiValueField('contact-emails', currentContact.emails || []);
+        renderMultiValueField('contact-phones', currentContact.phones || []);
+        renderContactOutreach(currentContact.outreach || []);
+        toast(data.added && data.added.length ? `Logged entry — ${data.added.join(', ')}` : 'Outreach history added', 'success');
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        button.disabled = false;
+        button.textContent = 'Add history entry';
+      }
     }
 
     function switchSourceTab(kind) {
@@ -1124,6 +1498,7 @@
 
         // Count badges
         document.getElementById('badge-companies-count').textContent = data.total_companies || 0;
+        document.getElementById('badge-contacts-count').textContent = data.total_contacts || 0;
         const revBadge = document.getElementById('badge-review-count');
         if (data.review_count > 0) {
           revBadge.textContent = data.review_count;
@@ -1435,7 +1810,7 @@
     // ==========================================
     // COMPANY DETAIL VIEW
     // ==========================================
-    async function openCompanyDetail(companyId) {
+    async function openCompanyDetail(companyId, fromHistory = false) {
       currentCompanyId = companyId;
       document.getElementById('companies-list-view').classList.add('hidden');
       document.getElementById('company-detail-view').classList.remove('hidden');
@@ -1448,6 +1823,7 @@
 
         const c = data.company;
         const crm = data.crm;
+        renderCompanySocialLinks(c.social_links || []);
 
         // Top bar
         document.getElementById('detail-company-title').textContent = c.company_name || 'Unnamed Company';
@@ -1501,18 +1877,61 @@
         renderNotesTimeline(crm.notes || []);
 
         window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (!fromHistory) pushRoute();
       } catch (err) {
         toast(`Error opening company: ${err.message}`, 'error');
         closeCompanyDetail();
       }
     }
 
-    function closeCompanyDetail() {
+    function renderCompanySocialLinks(value) {
+      const container = document.getElementById('detail-social-links');
+      const items = Array.isArray(value) ? value : (value ? [value] : []);
+      const links = items.map((item, index) => {
+        const rawUrl = typeof item === 'string' ? item : (item?.url || item?.href || item?.link || '');
+        const name = typeof item === 'string' ? '' : (item?.name || item?.platform || item?.network || '');
+        const url = String(rawUrl || '').trim();
+        let target = '';
+        let label = String(name || '').trim();
+        if (url) {
+          try {
+            const parsed = new URL(/^[a-z][a-z\d+.-]*:/i.test(url) ? url : `https://${url}`);
+            if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+              target = parsed.href;
+              if (!label) label = parsed.hostname.replace(/^www\./, '');
+            }
+          } catch (_) {}
+        }
+        return {label: label || `Social link ${index + 1}`, url: target};
+      }).filter(item => item.label || item.url);
+      container.innerHTML = links.length ? links.map(item => `<div class="flex items-start gap-2 rounded-lg border border-slate-100 bg-slate-50 px-3 py-2"><span class="text-slate-400">🔗</span><div class="min-w-0"><div class="text-xs font-semibold text-slate-700">${escapeHtml(item.label)}</div>${item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="block text-xs text-brand-600 hover:underline break-all">${escapeHtml(item.url)}</a>` : '<span class="text-xs text-slate-400">No URL recorded</span>'}</div></div>`).join('') : '<p class="text-sm text-slate-400">No social media links recorded for this company.</p>';
+    }
+
+    function closeCompanyDetail(fromHistory = false) {
       currentCompanyId = null;
       currentCompanyData = null;
       document.getElementById('company-detail-view').classList.add('hidden');
       document.getElementById('companies-list-view').classList.remove('hidden');
       loadCompanies();
+      if (!fromHistory) pushRoute();
+    }
+
+    async function deleteCompany() {
+      if (!currentCompanyId || !currentCompanyData) return;
+      const name = currentCompanyData.company?.company_name || 'this company';
+      if (!confirm(`Delete “${name}”? This cannot be undone.`)) return;
+      const confirmation = prompt(`Type the company's name exactly to confirm permanent deletion: “${name}”`);
+      if (confirmation === null || confirmation.trim() !== name) {
+        toast('Name did not match. Nothing was deleted.', 'info');
+        return;
+      }
+      try {
+        const response = await fetch(`/api/companies/${encodeURIComponent(currentCompanyId)}`, {method: 'DELETE'});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not delete company');
+        toast('Company deleted', 'success');
+        closeCompanyDetail();
+      } catch (error) { toast(error.message, 'error'); }
     }
 
     function populateDetailCategories(selectedCat, selectedSub) {

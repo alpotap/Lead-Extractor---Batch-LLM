@@ -22,6 +22,7 @@ DEFAULT_NUM_PREDICT = 4096
 MAX_NUM_PREDICT = 32768
 
 from models.lead import (
+    CONTACT_EXTRACTION_TEMPLATE,
     EXTRACTION_SCHEMA,
     EXTRACTION_TEMPLATE,
     ORGANIZATION_CATEGORIES,
@@ -444,6 +445,78 @@ SOURCE TEXT:
                 source_file, exc,
             )
     return combined
+
+
+def _dedupe_strings(values: Any) -> list[str]:
+    items = values if isinstance(values, list) else ([] if values in (None, "") else [values])
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in items:
+        text = str(item).strip()
+        key = text.casefold()
+        if text and key not in seen:
+            seen.add(key)
+            result.append(text)
+    return result
+
+
+def extract_contact(
+    base_url: str,
+    model: str,
+    source_text: str,
+    *,
+    source_file: str = "",
+    raw_log_path: Path | None = None,
+    raw_log_max_bytes: int = 10_000_000,
+    raw_log_backups: int = 5,
+    category_taxonomy: dict[str, list[str]] | None = None,
+    api_key: str = "",
+) -> dict[str, Any]:
+    """Extract information about one person from pasted text, OCR, or a profile page."""
+    taxonomy = category_taxonomy if category_taxonomy is not None else {}
+    taxonomy_prompt = "\n".join(
+        f"- {category} (display name: {category.replace('_', ' ').title()}): {', '.join(subcategories) if subcategories else '(no subcategories listed)'}"
+        for category, subcategories in taxonomy.items()
+    )
+    schema = json.dumps(CONTACT_EXTRACTION_TEMPLATE, ensure_ascii=False, indent=2)
+    text = source_text.strip()[:SOURCE_CHUNK_CHARS]
+    prompt = f"""You extract information about ONE individual person from supplied source text.
+The source may be a pasted DM/chat conversation, OCR'd text from a screenshot, or a public profile page.
+Return exactly one JSON object and no markdown or commentary. Follow this schema exactly:
+{schema}
+Fill first_name and last_name only when the source states them. Collect every email address, phone number,
+personal or company website, and public profile URL (social media, portfolio, directory listing, etc.)
+mentioned anywhere in the source into their respective arrays.
+Choose organization_category and subcategory from this user taxonomy only when the source clearly ties this
+person to an organization of that type. Use the category name exactly as written; use empty strings when
+unclear or when no categories are listed.
+USER CATEGORY TAXONOMY:
+{taxonomy_prompt}
+For general_info, write a short, factual note (a few sentences, not a transcript) capturing durable context
+about this person: how or where they were met or found (e.g. "found in a Facebook group about X", "met at a
+conference"), topics discussed, and any other lasting facts. Do not copy the conversation verbatim and do not
+invent facts. Support English and Hebrew. Use empty strings and arrays for anything not present in the source.
+
+SOURCE TEXT:
+{text}
+"""
+    extracted = _generate_json(
+        base_url, model, prompt, source_file=source_file, task="contact_extraction",
+        segment=1, segment_count=1, raw_log_path=raw_log_path,
+        raw_log_max_bytes=raw_log_max_bytes, raw_log_backups=raw_log_backups,
+        api_key=api_key,
+    )
+    result = dict(CONTACT_EXTRACTION_TEMPLATE)
+    result["first_name"] = str(extracted.get("first_name", "")).strip()
+    result["last_name"] = str(extracted.get("last_name", "")).strip()
+    result["organization_category"] = str(extracted.get("organization_category", "")).strip()
+    result["subcategory"] = str(extracted.get("subcategory", "")).strip()
+    result["general_info"] = str(extracted.get("general_info", "")).strip()
+    result["emails"] = _dedupe_strings(extracted.get("emails", []))
+    result["phones"] = _dedupe_strings(extracted.get("phones", []))
+    result["websites"] = _dedupe_strings(extracted.get("websites", []))
+    result["profile_urls"] = _dedupe_strings(extracted.get("profile_urls", []))
+    return result
 
 
 def list_models(base_url: str, api_key: str = '') -> list[str]:

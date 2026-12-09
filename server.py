@@ -36,13 +36,14 @@ from models.lead import (
     normalize_opening_hours,
     normalize_social_links,
 )
-from services.ollama import is_local_url, is_ollama_cloud_url, list_models
+from services.ollama import extract_contact, is_local_url, is_ollama_cloud_url, list_models
 from services.backups import create_data_archive, restore_data_archive
 from services.pipeline import (
     SUPPORTED_EXTENSIONS,
     close_data_loggers,
     configure_logging,
     get_processing_job,
+    html_to_text,
     is_scanner_running,
     _prepare_source,
     process_incoming,
@@ -341,6 +342,11 @@ def api_status() -> dict[str, Any]:
             ollama_connected = False
 
     companies = _get_company_summaries(root)
+    contacts_dir = root / "contacts"
+    total_contacts = sum(
+        1 for path in contacts_dir.glob("*.json")
+        if isinstance((record := read_json(path, {})), dict) and record.get("contact_id")
+    )
     review_files = list((root / "review").glob("*.review.json"))
     lan = _lan_ip()
 
@@ -355,6 +361,7 @@ def api_status() -> dict[str, Any]:
         "lan_ip": lan if not lan.startswith("127.") else "",
         "lan_port": 8502,
         "total_companies": len(companies),
+        "total_contacts": total_contacts,
         "review_count": len(review_files),
         "scanner_running": is_scanner_running(),
         "data_path": str(root),
@@ -642,6 +649,207 @@ async def api_restore_data_archive(request: Request) -> dict[str, Any]:
         archive_path.unlink(missing_ok=True)
 
 
+def _contact_record_path(root: Path, contact_id: str) -> Path:
+    return root / "contacts" / f"{safe_stem(contact_id)}.json"
+
+
+_CONTACT_MULTI_VALUE_FIELDS = (("profile_urls", "profile_url"), ("emails", "email"), ("phones", "phone"), ("websites", "website"))
+
+
+def _multi_value_list(value: Any, fallback: Any = None) -> list[str]:
+    if isinstance(value, list):
+        items = value
+    elif value not in (None, ""):
+        items = [value]
+    elif fallback not in (None, ""):
+        items = [fallback]
+    else:
+        items = []
+    return [str(item).strip() for item in items if str(item).strip()]
+
+
+def _apply_contact_multi_values(record: dict[str, Any], source: dict[str, Any], *, only_present: bool = False) -> None:
+    """Populate each plural list field (and its singular first-value mirror) from `source`."""
+    for plural, singular in _CONTACT_MULTI_VALUE_FIELDS:
+        if only_present and plural not in source and singular not in source:
+            continue
+        values = _multi_value_list(source.get(plural), source.get(singular))
+        record[plural] = values
+        record[singular] = values[0] if values else ""
+
+
+async def _extract_contact_fields(root: Path, settings: dict[str, Any], *, text: str, url: str) -> dict[str, Any]:
+    combined_text = text.strip()
+    if url.strip():
+        html = await capture_rendered_html(url.strip())
+        page_text = html_to_text(html)
+        combined_text = f"{combined_text}\n\n{page_text}".strip() if combined_text else page_text
+    if not combined_text:
+        raise HTTPException(status_code=400, detail="Provide text or a URL to extract from")
+    return await asyncio.to_thread(
+        extract_contact,
+        settings["ollama_url"], str(settings.get("selected_model", "")), combined_text,
+        raw_log_path=root / "logs" / "llm_raw.jsonl",
+        raw_log_max_bytes=int(settings.get("raw_llm_log_max_bytes", 10_000_000)),
+        raw_log_backups=int(settings.get("raw_llm_log_backups", 5)),
+        category_taxonomy=load_category_taxonomy(root),
+        api_key=str(settings.get("ollama_api_key", "")),
+    )
+
+
+@app.get("/api/contacts")
+def api_contacts(query: str = "", status: str = "", category: str = "", subcategory: str = "") -> dict[str, Any]:
+    root = _get_root()
+    taxonomy = load_category_taxonomy(root)
+    all_categories = sorted(taxonomy, key=str.casefold)
+    all_subcategories = sorted({item for children in taxonomy.values() for item in children}, key=str.casefold)
+    folder = root / "contacts"
+    records: list[dict[str, Any]] = []
+    if folder.exists():
+        for path in folder.glob("*.json"):
+            record = read_json(path, {})
+            if not isinstance(record, dict) or not record.get("contact_id"):
+                continue
+            record.setdefault("outreach", [])
+            record.setdefault("general_info", "")
+            record.setdefault("status", "New")
+            record.setdefault("next_followup", "")
+            if status and record["status"] != status:
+                continue
+            record.setdefault("organization_category", "")
+            record.setdefault("subcategory", "")
+            _apply_contact_multi_values(record, record)
+            if category and str(record["organization_category"]).casefold() != category.casefold():
+                continue
+            if subcategory and str(record["subcategory"]).casefold() != subcategory.casefold():
+                continue
+            haystack = " ".join([
+                *(str(record.get(key, "")) for key in ("first_name", "last_name", "general_info", "organization_category", "subcategory")),
+                *record["profile_urls"], *record["emails"], *record["phones"], *record["websites"],
+            ]).casefold()
+            if query.casefold().strip() not in haystack:
+                continue
+            records.append(record)
+    records.sort(key=lambda item: (item.get("last_name", "").casefold(), item.get("first_name", "").casefold()))
+    statuses = sorted(set(DEFAULT_STATUSES) | {str(item.get("status") or "New") for item in records}, key=str.casefold)
+    return {"contacts": records, "statuses": statuses, "categories": all_categories, "subcategories": all_subcategories, "total": len(records)}
+
+
+@app.post("/api/contacts")
+async def api_create_contact(request: Request) -> dict[str, Any]:
+    payload = await request.json()
+    first = str(payload.get("first_name", "")).strip()
+    last = str(payload.get("last_name", "")).strip()
+    if not first and not last:
+        raise HTTPException(status_code=400, detail="Enter a first or last name")
+    root = _get_root()
+    contact_id = uuid.uuid4().hex
+    record: dict[str, Any] = {"contact_id": contact_id, "first_name": first, "last_name": last,
+              "organization_category": str(payload.get("organization_category", "")).strip(),
+              "subcategory": str(payload.get("subcategory", "")).strip(),
+              "status": str(payload.get("status", "New")).strip() or "New",
+              "next_followup": str(payload.get("next_followup", "")).strip(),
+              "last_contacted": str(payload.get("last_contacted", "")).strip(),
+              "general_info": str(payload.get("general_info", "")).strip(),
+              "outreach": payload.get("outreach", []) if isinstance(payload.get("outreach", []), list) else [],
+              "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
+    _apply_contact_multi_values(record, payload)
+    write_json(_contact_record_path(root, contact_id), record)
+    _invalidate_caches()
+    return {"status": "success", "contact": record}
+
+
+@app.get("/api/contacts/{contact_id}")
+def api_get_contact(contact_id: str) -> dict[str, Any]:
+    record = read_json(_contact_record_path(_get_root(), contact_id), {})
+    if not isinstance(record, dict) or not record.get("contact_id"):
+        raise HTTPException(status_code=404, detail="Contact not found")
+    _apply_contact_multi_values(record, record)
+    return {"contact": record}
+
+
+@app.put("/api/contacts/{contact_id}")
+async def api_update_contact(contact_id: str, request: Request) -> dict[str, Any]:
+    path = _contact_record_path(_get_root(), contact_id)
+    record = read_json(path, {})
+    if not isinstance(record, dict) or not record.get("contact_id"):
+        raise HTTPException(status_code=404, detail="Contact not found")
+    payload = await request.json()
+    for key in ("first_name", "last_name", "organization_category", "subcategory", "status", "next_followup", "last_contacted", "general_info"):
+        if key in payload:
+            record[key] = str(payload[key] or "").strip()
+    _apply_contact_multi_values(record, payload, only_present=True)
+    record["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+    write_json(path, record)
+    _invalidate_caches()
+    return {"status": "success", "contact": record}
+
+
+@app.delete("/api/contacts/{contact_id}")
+def api_delete_contact(contact_id: str) -> dict[str, Any]:
+    path = _contact_record_path(_get_root(), contact_id)
+    record = read_json(path, {})
+    if not isinstance(record, dict) or not record.get("contact_id"):
+        raise HTTPException(status_code=404, detail="Contact not found")
+    path.unlink(missing_ok=True)
+    _invalidate_caches()
+    return {"status": "success"}
+
+
+@app.post("/api/contacts/extract")
+async def api_extract_contact(request: Request) -> dict[str, Any]:
+    payload = await request.json()
+    root = _get_root()
+    extracted = await _extract_contact_fields(
+        root, _get_settings(),
+        text=str(payload.get("text", "")), url=str(payload.get("url", "")),
+    )
+    return {"status": "success", "extracted": extracted}
+
+
+@app.post("/api/contacts/{contact_id}/outreach")
+async def api_add_contact_outreach(contact_id: str, request: Request) -> dict[str, Any]:
+    path = _contact_record_path(_get_root(), contact_id)
+    record = read_json(path, {})
+    if not isinstance(record, dict) or not record.get("contact_id"):
+        raise HTTPException(status_code=404, detail="Contact not found")
+    payload = await request.json()
+    content = str(payload.get("text", "")).strip()
+    url = str(payload.get("url", "")).strip()
+    if not content and not url:
+        raise HTTPException(status_code=400, detail="Outreach entry cannot be empty")
+    root = _get_root()
+    entry: dict[str, Any] = {"id": uuid.uuid4().hex, "text": content, "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
+    if url:
+        entry["url"] = url
+    record.setdefault("outreach", []).insert(0, entry)
+    record["last_contacted"] = entry["created_at"][:10]
+
+    added_summary: list[str] = []
+    try:
+        extracted = await _extract_contact_fields(root, _get_settings(), text=content, url=url)
+    except Exception as exc:
+        extracted = None
+        configure_logging(root).warning("Contact enrichment failed contact_id=%s: %s", contact_id, exc)
+    if extracted:
+        for plural, singular in _CONTACT_MULTI_VALUE_FIELDS:
+            existing = _multi_value_list(record.get(plural))
+            seen = {item.casefold() for item in existing}
+            new_items = [item for item in extracted.get(plural, []) if item.casefold() not in seen]
+            if new_items:
+                existing.extend(new_items)
+                added_summary.append(f"{len(new_items)} new {plural.replace('_', ' ')}")
+            record[plural] = existing
+            record[singular] = existing[0] if existing else ""
+        if extracted.get("general_info"):
+            record["general_info"] = f"{record.get('general_info', '')}\n\n{extracted['general_info']}".strip()
+            added_summary.append("updated general info")
+
+    write_json(path, record)
+    _invalidate_caches()
+    return {"status": "success", "contact": record, "added": added_summary}
+
+
 @app.get("/api/companies")
 def api_companies(
     query: str = "",
@@ -823,6 +1031,19 @@ def api_get_company(company_id: str) -> dict[str, Any]:
             "notes": _followup_notes(crm.get("notes", [])),
         },
     }
+
+
+@app.delete("/api/companies/{company_id}")
+def api_delete_company(company_id: str) -> dict[str, Any]:
+    root = _get_root()
+    company_path = root / "companies" / f"{safe_stem(company_id)}.json"
+    company = read_json(company_path, {})
+    if not isinstance(company, dict) or not company.get("company_id"):
+        raise HTTPException(status_code=404, detail="Company not found")
+    company_path.unlink(missing_ok=True)
+    (root / "crm" / f"{safe_stem(company_id)}.json").unlink(missing_ok=True)
+    _invalidate_caches()
+    return {"status": "success"}
 
 
 @app.put("/api/companies/{company_id}")
