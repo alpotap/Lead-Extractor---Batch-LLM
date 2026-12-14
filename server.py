@@ -77,6 +77,10 @@ _url_fetch_jobs: dict[str, dict[str, Any]] = {}
 _URL_FETCH_CONCURRENCY = 5
 _data_archive_jobs: dict[str, dict[str, Any]] = {}
 _data_archive_jobs_lock = threading.Lock()
+_contact_jobs: dict[str, dict[str, Any]] = {}
+_contact_llm_lock = asyncio.Lock()  # serializes LLM calls so queued contact jobs run one at a time
+_contact_file_lock = asyncio.Lock()  # guards read-modify-write of a contact JSON file against concurrent writers (e.g. a manual save racing a background merge)
+_contact_category_backfill_job: dict[str, Any] = {"status": "idle"}  # one global job; see _run_contact_category_backfill
 from services.web_capture import capture_rendered_html
 
 APP_VERSION = (Path(__file__).resolve().parent / "VERSION").read_text(encoding="utf-8").strip()
@@ -653,7 +657,7 @@ def _contact_record_path(root: Path, contact_id: str) -> Path:
     return root / "contacts" / f"{safe_stem(contact_id)}.json"
 
 
-_CONTACT_MULTI_VALUE_FIELDS = (("profile_urls", "profile_url"), ("emails", "email"), ("phones", "phone"), ("websites", "website"))
+_CONTACT_MULTI_VALUE_FIELDS = (("profile_urls", "profile_url"), ("emails", "email"), ("phones", "phone"), ("websites", "website"), ("mutual_friends", "mutual_friend"))
 
 
 def _multi_value_list(value: Any, fallback: Any = None) -> list[str]:
@@ -697,8 +701,211 @@ async def _extract_contact_fields(root: Path, settings: dict[str, Any], *, text:
     )
 
 
+async def _merge_contact_extraction(root: Path, contact_id: str, extracted: dict[str, Any]) -> list[str]:
+    """Merge newly-extracted fields into a contact already on disk. Additive only; never drops existing data.
+
+    Always re-reads the record under `_contact_file_lock` immediately before writing, so this
+    can't lose a manual edit (or be lost to one) racing it from `api_update_contact` or the
+    outreach endpoints — whichever runs first is layered under, not overwritten by, the other.
+
+    A contact created from a queued extraction before AI had a chance to run starts with
+    `name_pending=True` and a placeholder name; once real fields come back, fill the name in here.
+    """
+    async with _contact_file_lock:
+        path = _contact_record_path(root, contact_id)
+        record = read_json(path, {})
+        if not isinstance(record, dict) or not record.get("contact_id"):
+            return []
+        added_summary: list[str] = []
+        if record.get("name_pending"):
+            if extracted.get("first_name"):
+                record["first_name"] = extracted["first_name"]
+            if extracted.get("last_name"):
+                record["last_name"] = extracted["last_name"]
+            if record.get("first_name") or record.get("last_name"):
+                added_summary.append("filled in name")
+            record["name_pending"] = False
+        if extracted.get("organization_category") and not record.get("organization_category"):
+            record["organization_category"] = extracted["organization_category"]
+            record["subcategory"] = extracted.get("subcategory", "")
+            added_summary.append("set category")
+        for plural, singular in _CONTACT_MULTI_VALUE_FIELDS:
+            existing = _multi_value_list(record.get(plural))
+            seen = {item.casefold() for item in existing}
+            new_items = [item for item in extracted.get(plural, []) if item.casefold() not in seen]
+            if new_items:
+                existing.extend(new_items)
+                added_summary.append(f"{len(new_items)} new {plural.replace('_', ' ')}")
+            record[plural] = existing
+            record[singular] = existing[0] if existing else ""
+        if extracted.get("general_info"):
+            record["general_info"] = f"{record.get('general_info', '')}\n\n{extracted['general_info']}".strip()
+            added_summary.append("updated general info")
+        write_json(path, record)
+        _invalidate_caches()
+        return added_summary
+
+
+async def _apply_contact_category_if_missing(root: Path, contact_id: str, extracted: dict[str, Any]) -> bool:
+    """Narrow version of the category half of `_merge_contact_extraction`, used by the category
+    backfill below. Deliberately touches only organization_category/subcategory -- unlike a normal
+    queued job it has no new source text to add, so merging general_info or multi-value fields here
+    would just re-append text the contact already has, duplicating it a little more each re-run."""
+    if not extracted.get("organization_category"):
+        return False
+    async with _contact_file_lock:
+        path = _contact_record_path(root, contact_id)
+        record = read_json(path, {})
+        if not isinstance(record, dict) or not record.get("contact_id") or record.get("organization_category"):
+            return False
+        record["organization_category"] = extracted["organization_category"]
+        record["subcategory"] = extracted.get("subcategory", "")
+        write_json(path, record)
+        _invalidate_caches()
+        return True
+
+
+def _contact_backfill_source_text(record: dict[str, Any]) -> str:
+    parts = [str(record.get("general_info", ""))]
+    for entry in record.get("outreach", []):
+        if isinstance(entry, dict) and entry.get("text"):
+            parts.append(str(entry["text"]))
+    return "\n\n".join(part for part in parts if part.strip()).strip()
+
+
+def _contacts_missing_category(root: Path) -> list[dict[str, Any]]:
+    folder = root / "contacts"
+    candidates: list[dict[str, Any]] = []
+    if not folder.exists():
+        return candidates
+    for path in folder.glob("*.json"):
+        record = read_json(path, {})
+        if not isinstance(record, dict) or not record.get("contact_id") or record.get("organization_category"):
+            continue
+        if _contact_backfill_source_text(record):
+            candidates.append(record)
+    return candidates
+
+
+async def _run_contact_category_backfill() -> None:
+    """Re-run AI extraction against each existing contact's own stored text (general info and
+    outreach history) to fill in organization_category for contacts that don't have one yet --
+    without requiring a new source to be pasted in. Reuses `_contact_llm_lock` so it never competes
+    with a queued contact job for the AI endpoint, and processes contacts one at a time."""
+    job = _contact_category_backfill_job
+    root = _get_root()
+    try:
+        candidates = _contacts_missing_category(root)
+        job["total"] = len(candidates)
+        settings = _get_settings()
+        for record in candidates:
+            text = _contact_backfill_source_text(record)
+            async with _contact_llm_lock:
+                try:
+                    extracted = await _extract_contact_fields(root, settings, text=text, url="")
+                except Exception as exc:
+                    configure_logging(root).warning(
+                        "Category backfill extraction failed contact_id=%s: %s", record["contact_id"], exc
+                    )
+                    job["processed"] += 1
+                    continue
+            if await _apply_contact_category_if_missing(root, record["contact_id"], extracted):
+                job["updated"] += 1
+            job["processed"] += 1
+        job["status"] = "done"
+    except Exception as exc:
+        job["status"] = "error"
+        job["error"] = str(exc)
+        configure_logging(root).warning("Category backfill job failed: %s", exc)
+    job["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+async def _append_contact_outreach_entry(path: Path, record: dict[str, Any], content: str, url: str) -> dict[str, Any]:
+    async with _contact_file_lock:
+        entry: dict[str, Any] = {"id": uuid.uuid4().hex, "text": content, "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
+        if url:
+            entry["url"] = url
+        record.setdefault("outreach", []).insert(0, entry)
+        record["last_contacted"] = entry["created_at"][:10]
+        write_json(path, record)
+        _invalidate_caches()
+        return entry
+
+
+def _public_contact_job(job: dict[str, Any]) -> dict[str, Any]:
+    preview = job.get("url") or job.get("text") or ""
+    return {
+        "job_id": job["job_id"],
+        "kind": job["kind"],
+        "status": job["status"],
+        "contact_id": job.get("contact_id", ""),
+        "created_at": job["created_at"],
+        "finished_at": job.get("finished_at", ""),
+        "error": job.get("error", ""),
+        "preview": preview[:80],
+        "result": job.get("result") if job["status"] == "done" else None,
+        "added": job.get("added", []),
+    }
+
+
+async def _run_contact_job(job_id: str) -> None:
+    """Process one queued contact job. Runs fully server-side: once queued, a job finishes
+    and merges into its target contact regardless of what the browser later navigates to.
+
+    Only the slow LLM call is serialized (via `_contact_llm_lock`), one job at a time, so a
+    long-running extraction never blocks unrelated fast operations like a manual contact save.
+    """
+    async with _contact_llm_lock:
+        job = _contact_jobs.get(job_id)
+        if job is None:
+            return
+        job["status"] = "processing"
+        root = _get_root()
+        try:
+            extracted = await _extract_contact_fields(root, _get_settings(), text=job["text"], url=job["url"])
+            if job.get("contact_id"):
+                job["added"] = await _merge_contact_extraction(root, job["contact_id"], extracted)
+            job["result"] = extracted
+            job["status"] = "done"
+        except Exception as exc:
+            job["status"] = "error"
+            job["error"] = str(exc)
+            configure_logging(root).warning("Contact queue job failed job_id=%s kind=%s: %s", job_id, job["kind"], exc)
+        job["finished_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def _enqueue_contact_job(kind: str, *, text: str, url: str, contact_id: str = "") -> dict[str, Any]:
+    finished_ids = [jid for jid, j in _contact_jobs.items() if j["status"] in ("done", "error")]
+    if len(_contact_jobs) > 200:
+        for jid in sorted(finished_ids, key=lambda k: _contact_jobs[k]["created_at"])[:len(_contact_jobs) - 200]:
+            _contact_jobs.pop(jid, None)
+    job_id = uuid.uuid4().hex
+    job: dict[str, Any] = {
+        "job_id": job_id, "kind": kind, "status": "queued",
+        "text": text, "url": url, "contact_id": contact_id,
+        "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+    _contact_jobs[job_id] = job
+    asyncio.create_task(_run_contact_job(job_id))
+    return job
+
+
+def _contact_sort_key(record: dict[str, Any], column: str) -> tuple[Any, str, str]:
+    col = column.casefold()
+    last = record.get("last_name", "").casefold()
+    first = record.get("first_name", "").casefold()
+    if "status" in col:
+        return (record.get("status", "").casefold(), last, first)
+    if "follow" in col or "next" in col:
+        return (_date_val(record.get("next_followup", "")) or date.min, last, first)
+    return (last, first)
+
+
 @app.get("/api/contacts")
-def api_contacts(query: str = "", status: str = "", category: str = "", subcategory: str = "") -> dict[str, Any]:
+def api_contacts(
+    query: str = "", status: str = "", category: str = "", subcategory: str = "",
+    sort_by: str = "Name", descending: bool = False,
+) -> dict[str, Any]:
     root = _get_root()
     taxonomy = load_category_taxonomy(root)
     all_categories = sorted(taxonomy, key=str.casefold)
@@ -725,12 +932,12 @@ def api_contacts(query: str = "", status: str = "", category: str = "", subcateg
                 continue
             haystack = " ".join([
                 *(str(record.get(key, "")) for key in ("first_name", "last_name", "general_info", "organization_category", "subcategory")),
-                *record["profile_urls"], *record["emails"], *record["phones"], *record["websites"],
+                *record["profile_urls"], *record["emails"], *record["phones"], *record["websites"], *record["mutual_friends"],
             ]).casefold()
             if query.casefold().strip() not in haystack:
                 continue
             records.append(record)
-    records.sort(key=lambda item: (item.get("last_name", "").casefold(), item.get("first_name", "").casefold()))
+    records.sort(key=lambda item: _contact_sort_key(item, sort_by), reverse=descending)
     statuses = sorted(set(DEFAULT_STATUSES) | {str(item.get("status") or "New") for item in records}, key=str.casefold)
     return {"contacts": records, "statuses": statuses, "categories": all_categories, "subcategories": all_subcategories, "total": len(records)}
 
@@ -752,11 +959,93 @@ async def api_create_contact(request: Request) -> dict[str, Any]:
               "last_contacted": str(payload.get("last_contacted", "")).strip(),
               "general_info": str(payload.get("general_info", "")).strip(),
               "outreach": payload.get("outreach", []) if isinstance(payload.get("outreach", []), list) else [],
+              "notes": [],
               "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
     _apply_contact_multi_values(record, payload)
     write_json(_contact_record_path(root, contact_id), record)
     _invalidate_caches()
     return {"status": "success", "contact": record}
+
+
+# NOTE: these /api/contacts/queue... routes must stay registered before the
+# /api/contacts/{contact_id} routes below -- Starlette matches routes in registration
+# order, and {contact_id} is a 1-segment wildcard that would otherwise swallow a request
+# for "/api/contacts/queue" (treating "queue" as a contact_id) and wrongly 404.
+@app.post("/api/contacts/queue/extract")
+async def api_queue_contact_extract(request: Request) -> dict[str, Any]:
+    """Create the contact right away (with a placeholder name if none was typed yet) and queue
+    AI extraction to fill it in in the background.
+
+    This lets the caller save and move on to the next source immediately — there's no draft to
+    review later; the background job edits this same contact in place once it finishes.
+    """
+    payload = await request.json()
+    text = str(payload.get("text", "")).strip()
+    url = str(payload.get("url", "")).strip()
+    if not text and not url:
+        raise HTTPException(status_code=400, detail="Provide text or a URL to extract from")
+    root = _get_root()
+    contact_id = uuid.uuid4().hex
+    first = str(payload.get("first_name", "")).strip()
+    last = str(payload.get("last_name", "")).strip()
+    record: dict[str, Any] = {
+        "contact_id": contact_id, "first_name": first, "last_name": last,
+        "organization_category": str(payload.get("organization_category", "")).strip(),
+        "subcategory": str(payload.get("subcategory", "")).strip(),
+        "status": str(payload.get("status", "New")).strip() or "New",
+        "next_followup": str(payload.get("next_followup", "")).strip(),
+        "last_contacted": str(payload.get("last_contacted", "")).strip(),
+        "general_info": str(payload.get("general_info", "")).strip(),
+        "outreach": [], "notes": [],
+        "name_pending": not (first or last),
+        "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+    }
+    _apply_contact_multi_values(record, payload)
+    write_json(_contact_record_path(root, contact_id), record)
+    _invalidate_caches()
+    job = _enqueue_contact_job("new", text=text, url=url, contact_id=contact_id)
+    return {"status": "success", "contact": record, "job": _public_contact_job(job)}
+
+
+@app.get("/api/contacts/queue")
+def api_list_contact_jobs() -> dict[str, Any]:
+    jobs = sorted(_contact_jobs.values(), key=lambda j: j["created_at"], reverse=True)
+    return {"jobs": [_public_contact_job(job) for job in jobs[:50]]}
+
+
+@app.get("/api/contacts/queue/{job_id}")
+def api_get_contact_job(job_id: str) -> dict[str, Any]:
+    job = _contact_jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"job": _public_contact_job(job)}
+
+
+@app.delete("/api/contacts/queue/{job_id}")
+def api_dismiss_contact_job(job_id: str) -> dict[str, Any]:
+    job = _contact_jobs.pop(job_id, None)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"status": "success"}
+
+
+@app.post("/api/contacts/categories/backfill")
+async def api_start_contact_category_backfill() -> dict[str, Any]:
+    if _contact_category_backfill_job.get("status") == "running":
+        raise HTTPException(status_code=409, detail="A category backfill is already running")
+    _contact_category_backfill_job.clear()
+    _contact_category_backfill_job.update({
+        "status": "running", "total": 0, "processed": 0, "updated": 0,
+        "started_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "finished_at": "", "error": "",
+    })
+    asyncio.create_task(_run_contact_category_backfill())
+    return {"status": "success", "job": dict(_contact_category_backfill_job)}
+
+
+@app.get("/api/contacts/categories/backfill")
+def api_get_contact_category_backfill() -> dict[str, Any]:
+    return {"job": dict(_contact_category_backfill_job)}
 
 
 @app.get("/api/contacts/{contact_id}")
@@ -765,23 +1054,27 @@ def api_get_contact(contact_id: str) -> dict[str, Any]:
     if not isinstance(record, dict) or not record.get("contact_id"):
         raise HTTPException(status_code=404, detail="Contact not found")
     _apply_contact_multi_values(record, record)
+    record["notes"] = _followup_notes(record.get("notes", []))
     return {"contact": record}
 
 
 @app.put("/api/contacts/{contact_id}")
 async def api_update_contact(contact_id: str, request: Request) -> dict[str, Any]:
     path = _contact_record_path(_get_root(), contact_id)
-    record = read_json(path, {})
-    if not isinstance(record, dict) or not record.get("contact_id"):
-        raise HTTPException(status_code=404, detail="Contact not found")
     payload = await request.json()
-    for key in ("first_name", "last_name", "organization_category", "subcategory", "status", "next_followup", "last_contacted", "general_info"):
-        if key in payload:
-            record[key] = str(payload[key] or "").strip()
-    _apply_contact_multi_values(record, payload, only_present=True)
-    record["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
-    write_json(path, record)
-    _invalidate_caches()
+    # Shares `_contact_file_lock` with the background merge job so a manual save and a queued
+    # AI append can never race and silently overwrite one another's write to this same file.
+    async with _contact_file_lock:
+        record = read_json(path, {})
+        if not isinstance(record, dict) or not record.get("contact_id"):
+            raise HTTPException(status_code=404, detail="Contact not found")
+        for key in ("first_name", "last_name", "organization_category", "subcategory", "status", "next_followup", "last_contacted", "general_info"):
+            if key in payload:
+                record[key] = str(payload[key] or "").strip()
+        _apply_contact_multi_values(record, payload, only_present=True)
+        record["updated_at"] = datetime.now().astimezone().isoformat(timespec="seconds")
+        write_json(path, record)
+        _invalidate_caches()
     return {"status": "success", "contact": record}
 
 
@@ -809,7 +1102,8 @@ async def api_extract_contact(request: Request) -> dict[str, Any]:
 
 @app.post("/api/contacts/{contact_id}/outreach")
 async def api_add_contact_outreach(contact_id: str, request: Request) -> dict[str, Any]:
-    path = _contact_record_path(_get_root(), contact_id)
+    root = _get_root()
+    path = _contact_record_path(root, contact_id)
     record = read_json(path, {})
     if not isinstance(record, dict) or not record.get("contact_id"):
         raise HTTPException(status_code=404, detail="Contact not found")
@@ -818,12 +1112,7 @@ async def api_add_contact_outreach(contact_id: str, request: Request) -> dict[st
     url = str(payload.get("url", "")).strip()
     if not content and not url:
         raise HTTPException(status_code=400, detail="Outreach entry cannot be empty")
-    root = _get_root()
-    entry: dict[str, Any] = {"id": uuid.uuid4().hex, "text": content, "created_at": datetime.now().astimezone().isoformat(timespec="seconds")}
-    if url:
-        entry["url"] = url
-    record.setdefault("outreach", []).insert(0, entry)
-    record["last_contacted"] = entry["created_at"][:10]
+    await _append_contact_outreach_entry(path, record, content, url)
 
     added_summary: list[str] = []
     try:
@@ -832,22 +1121,95 @@ async def api_add_contact_outreach(contact_id: str, request: Request) -> dict[st
         extracted = None
         configure_logging(root).warning("Contact enrichment failed contact_id=%s: %s", contact_id, exc)
     if extracted:
-        for plural, singular in _CONTACT_MULTI_VALUE_FIELDS:
-            existing = _multi_value_list(record.get(plural))
-            seen = {item.casefold() for item in existing}
-            new_items = [item for item in extracted.get(plural, []) if item.casefold() not in seen]
-            if new_items:
-                existing.extend(new_items)
-                added_summary.append(f"{len(new_items)} new {plural.replace('_', ' ')}")
-            record[plural] = existing
-            record[singular] = existing[0] if existing else ""
-        if extracted.get("general_info"):
-            record["general_info"] = f"{record.get('general_info', '')}\n\n{extracted['general_info']}".strip()
-            added_summary.append("updated general info")
+        added_summary = await _merge_contact_extraction(root, contact_id, extracted)
 
-    write_json(path, record)
-    _invalidate_caches()
+    record = read_json(path, {})
     return {"status": "success", "contact": record, "added": added_summary}
+
+
+@app.post("/api/contacts/{contact_id}/outreach/queue")
+async def api_queue_contact_outreach(contact_id: str, request: Request) -> dict[str, Any]:
+    """Log the outreach entry immediately, then queue AI enrichment to run in the background.
+
+    Lets the user keep adding entries (for this or other contacts) without waiting
+    for each one's AI pass to finish.
+    """
+    root = _get_root()
+    path = _contact_record_path(root, contact_id)
+    record = read_json(path, {})
+    if not isinstance(record, dict) or not record.get("contact_id"):
+        raise HTTPException(status_code=404, detail="Contact not found")
+    payload = await request.json()
+    content = str(payload.get("text", "")).strip()
+    url = str(payload.get("url", "")).strip()
+    if not content and not url:
+        raise HTTPException(status_code=400, detail="Outreach entry cannot be empty")
+    await _append_contact_outreach_entry(path, record, content, url)
+    job = _enqueue_contact_job("append", text=content, url=url, contact_id=contact_id)
+    record = read_json(path, {})
+    return {"status": "success", "contact": record, "job": _public_contact_job(job)}
+
+
+@app.post("/api/contacts/{contact_id}/notes")
+async def api_add_contact_note(contact_id: str, request: Request) -> dict[str, Any]:
+    path = _contact_record_path(_get_root(), contact_id)
+    payload = await request.json()
+    text = str(payload.get("text", "")).strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Note text cannot be empty")
+
+    async with _contact_file_lock:
+        record = read_json(path, {})
+        if not isinstance(record, dict) or not record.get("contact_id"):
+            raise HTTPException(status_code=404, detail="Contact not found")
+        notes = _followup_notes(record.get("notes", []))
+        new_note = {
+            "id": datetime.now().astimezone().strftime("%Y%m%d%H%M%S%f"),
+            "text": text,
+            "created_at": datetime.now().astimezone().isoformat(timespec="seconds"),
+        }
+        notes.insert(0, new_note)
+        record["notes"] = notes
+        write_json(path, record)
+        _invalidate_caches()
+    return {"status": "success", "note": new_note, "notes": notes}
+
+
+@app.put("/api/contacts/{contact_id}/notes/{note_id}")
+async def api_edit_contact_note(contact_id: str, note_id: str, request: Request) -> dict[str, Any]:
+    path = _contact_record_path(_get_root(), contact_id)
+    payload = await request.json()
+    text = str(payload.get("text", "")).strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Note text cannot be empty")
+
+    async with _contact_file_lock:
+        record = read_json(path, {})
+        if not isinstance(record, dict) or not record.get("contact_id"):
+            raise HTTPException(status_code=404, detail="Contact not found")
+        notes = _followup_notes(record.get("notes", []))
+        for note in notes:
+            if note["id"] == note_id:
+                note["text"] = text
+                break
+        record["notes"] = notes
+        write_json(path, record)
+        _invalidate_caches()
+    return {"status": "success", "notes": notes}
+
+
+@app.delete("/api/contacts/{contact_id}/notes/{note_id}")
+async def api_delete_contact_note(contact_id: str, note_id: str) -> dict[str, Any]:
+    path = _contact_record_path(_get_root(), contact_id)
+    async with _contact_file_lock:
+        record = read_json(path, {})
+        if not isinstance(record, dict) or not record.get("contact_id"):
+            raise HTTPException(status_code=404, detail="Contact not found")
+        notes = [note for note in _followup_notes(record.get("notes", [])) if note["id"] != note_id]
+        record["notes"] = notes
+        write_json(path, record)
+        _invalidate_caches()
+    return {"status": "success", "notes": notes}
 
 
 @app.get("/api/companies")

@@ -3,7 +3,10 @@
 from typing import Any
 
 ORGANIZATION_CATEGORIES: list[str] = []
-DEFAULT_STATUSES = ["New", "Researching", "Contacted", "Interested", "Demo Scheduled", "Customer", "Not Interested"]
+DEFAULT_STATUSES = [
+    "New", "Researching", "Contacted", "Interested", "Demo Scheduled", "Customer", "Not Interested",
+    "Asked to DM", "Agreed to DM", "In conversation", "No response", "Trial", "Not relevant",
+]
 EXTRACTION_TEMPLATE: dict[str, Any] = {
     "company_name": "", "organization_category": "", "subcategory": "", "website": "", "emails": [],
     "phones": [], "addresses": [], "locations": [], "contacts": [], "social_links": [],
@@ -18,6 +21,7 @@ EXTRACTION_SCHEMA: dict[str, Any] = {
 CONTACT_EXTRACTION_TEMPLATE: dict[str, Any] = {
     "first_name": "", "last_name": "", "emails": [], "phones": [], "websites": [],
     "profile_urls": [], "organization_category": "", "subcategory": "", "general_info": "",
+    "mutual_friends": [],
 }
 
 

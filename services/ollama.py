@@ -496,6 +496,11 @@ For general_info, write a short, factual note (a few sentences, not a transcript
 about this person: how or where they were met or found (e.g. "found in a Facebook group about X", "met at a
 conference"), topics discussed, and any other lasting facts. Do not copy the conversation verbatim and do not
 invent facts. Support English and Hebrew. Use empty strings and arrays for anything not present in the source.
+For mutual_friends, list the names of people the source text explicitly says both the user and this person
+know in common — phrases like "mutual friend", "we both know X", "introduced by X", "connected through X", or
+a named person present in or referenced by both sides of a conversation as someone they share. Only include a
+name when the source actually states or clearly implies a shared connection; leave the array empty otherwise.
+Never guess a mutual friend from a name that merely appears in the text without that shared-connection context.
 
 SOURCE TEXT:
 {text}
@@ -516,6 +521,7 @@ SOURCE TEXT:
     result["phones"] = _dedupe_strings(extracted.get("phones", []))
     result["websites"] = _dedupe_strings(extracted.get("websites", []))
     result["profile_urls"] = _dedupe_strings(extracted.get("profile_urls", []))
+    result["mutual_friends"] = _dedupe_strings(extracted.get("mutual_friends", []))
     return result
 
 

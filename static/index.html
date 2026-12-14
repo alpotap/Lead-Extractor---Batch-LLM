@@ -77,6 +77,14 @@
             <button id="manage-workspace-btn" onclick="manageWorkspace()" class="px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50">Manage</button>
           </div>
 
+          <!-- Background contact processing queue -->
+          <div class="relative">
+            <button onclick="toggleContactQueuePanel()" id="contact-queue-btn" class="hidden items-center gap-1.5 px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50" title="Background processing queue">
+              ⏳ <span id="contact-queue-badge">0</span>
+            </button>
+            <div id="contact-queue-panel" class="hidden absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-xl border border-slate-200 p-3 z-40 text-xs space-y-2 max-h-96 overflow-y-auto custom-scrollbar"></div>
+          </div>
+
           <!-- Settings Button -->
           <button onclick="openSettingsModal()" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition" title="Settings">
             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><circle cx="12" cy="12" r="3" stroke-width="2"/></svg>
@@ -118,10 +126,26 @@
           <button onclick="newContact()" class="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold">＋ Add contact</button>
         </div>
         <div id="contacts-count" class="text-xs text-slate-500"></div>
-        <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-slate-500"><tr><th class="px-4 py-3">Name</th><th class="px-4 py-3">Category</th><th class="px-4 py-3">Subcategory</th><th class="px-4 py-3">Status</th><th class="px-4 py-3">Profile</th><th class="px-4 py-3">Phone</th><th class="px-4 py-3">Next follow-up</th></tr></thead><tbody id="contacts-tbody" class="divide-y divide-slate-100"></tbody></table></div>
+        <div class="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm"><table class="w-full text-left text-sm"><thead class="bg-slate-50 text-slate-500"><tr>
+          <th class="px-4 py-3 cursor-pointer select-none hover:text-slate-800" onclick="sortContacts('Name')">Name<span id="contact-sort-indicator-name" class="ml-1 text-slate-400"></span></th>
+          <th class="px-4 py-3">Category</th>
+          <th class="px-4 py-3">Subcategory</th>
+          <th class="px-4 py-3 cursor-pointer select-none hover:text-slate-800" onclick="sortContacts('Status')">Status<span id="contact-sort-indicator-status" class="ml-1 text-slate-400"></span></th>
+          <th class="px-4 py-3">Profile</th>
+          <th class="px-4 py-3">Phone</th>
+          <th class="px-4 py-3 cursor-pointer select-none hover:text-slate-800" onclick="sortContacts('Next follow-up')">Next follow-up<span id="contact-sort-indicator-followup" class="ml-1 text-slate-400"></span></th>
+        </tr></thead><tbody id="contacts-tbody" class="divide-y divide-slate-100"></tbody></table></div>
       </section>
       <section id="contact-detail-view" class="hidden space-y-5">
-        <div class="flex items-center justify-between border-b pb-4"><button onclick="closeContactDetail()" class="px-3 py-2 rounded-lg bg-brand-50 text-brand-700 font-semibold">← Back to Contacts</button><h2 id="contact-detail-title" class="text-xl font-bold"></h2><div class="flex gap-2"><button id="contact-delete-btn" onclick="deleteContact()" class="hidden px-4 py-2 rounded-lg border border-rose-200 text-rose-600 font-semibold hover:bg-rose-50">Delete contact</button><button onclick="saveContact()" class="px-4 py-2 rounded-lg bg-brand-600 text-white font-semibold">Save contact</button></div></div>
+        <div class="flex items-center justify-between border-b pb-4"><button onclick="closeContactDetail()" class="px-3 py-2 rounded-lg bg-brand-50 text-brand-700 font-semibold">← Back to Contacts</button><h2 class="text-xl font-bold inline-flex items-center gap-2"><span id="contact-detail-title"></span><span id="contact-pending-badge" class="hidden text-xs font-semibold text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5" title="AI extraction is still running in the background for this contact">⏳ Processing…</span></h2><div class="flex gap-2"><button id="contact-delete-btn" onclick="deleteContact()" class="hidden px-4 py-2 rounded-lg border border-rose-200 text-rose-600 font-semibold hover:bg-rose-50">Delete contact</button><button onclick="saveContact()" class="px-4 py-2 rounded-lg border border-brand-600 text-brand-700 font-semibold">Save</button><button onclick="saveContact(true)" class="px-4 py-2 rounded-lg bg-brand-600 text-white font-semibold">Save and go back</button></div></div>
+        <div id="contact-mutual-friends-card" class="hidden bg-amber-50 border border-amber-200 rounded-xl p-4 flex items-start gap-3">
+          <span class="text-2xl leading-none" aria-hidden="true">🤝</span>
+          <div class="flex-1">
+            <h3 class="font-bold text-amber-800 text-sm">Mutual Friends</h3>
+            <p class="text-xs text-amber-700 mb-2">People you and this contact both know, found in what you pasted.</p>
+            <div id="contact-mutual-friends-list" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
         <div class="grid lg:grid-cols-3 gap-5">
           <div class="lg:col-span-2 space-y-5">
             <div class="bg-white p-5 rounded-xl border space-y-4"><h3 class="font-bold">Contact information</h3><div class="grid sm:grid-cols-2 gap-3">
@@ -137,7 +161,10 @@
               <p class="text-xs text-slate-500">Paste a conversation, call notes, or OCR text. It's logged below as-is, and the AI will catalog any new emails, phones, websites, profile URLs, and context straight into this contact.</p>
               <input id="contact-outreach-url" placeholder="https://… (optional URL found in the conversation)" class="w-full border rounded-lg p-2 text-sm">
               <textarea id="contact-outreach-text" rows="7" class="w-full border rounded-lg p-3 text-sm" placeholder="Paste call transcript, chat, or outreach notes…"></textarea>
-              <button onclick="addContactOutreach()" id="contact-outreach-btn" class="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold">Add history entry</button>
+              <div class="flex flex-wrap gap-2">
+                <button onclick="addContactOutreach()" id="contact-outreach-btn" class="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold">Add history entry</button>
+                <button onclick="queueContactOutreach()" id="contact-outreach-queue-btn" class="px-4 py-2 rounded-lg border border-brand-300 text-brand-700 text-sm font-semibold hover:bg-brand-50" title="Log the entry now and process it with AI in the background, so you don't have to wait">Add to queue</button>
+              </div>
               <div id="contact-outreach-list" class="space-y-3"></div>
             </div>
             <div id="contact-extract-panel" class="hidden bg-white p-5 rounded-xl border border-dashed border-brand-300 space-y-3">
@@ -145,10 +172,24 @@
               <p class="text-xs text-slate-500">Paste a public profile URL (no login required), or paste text/OCR from a screenshot or conversation, then let the AI fill in the fields above for you to review before saving.</p>
               <input id="contact-extract-url" placeholder="https://… (optional public profile URL)" class="w-full border rounded-lg p-2 text-sm">
               <textarea id="contact-extract-text" rows="6" class="w-full border rounded-lg p-2 text-sm" placeholder="Paste conversation, OCR text, or notes…"></textarea>
-              <button type="button" onclick="extractContactFromSource()" id="contact-extract-btn" class="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold">Extract into fields</button>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" onclick="extractContactFromSource()" id="contact-extract-btn" class="px-4 py-2 rounded-lg bg-brand-600 text-white text-sm font-semibold">Extract into fields</button>
+                <button type="button" onclick="queueContactExtraction()" id="contact-extract-queue-btn" class="px-4 py-2 rounded-lg border border-brand-300 text-brand-700 text-sm font-semibold hover:bg-brand-50" title="Save this contact now and let AI fill in the rest in the background">Add to queue</button>
+              </div>
+              <p class="text-[11px] text-slate-400">Saves the contact right away (even with no name yet) and processes this source in the background — you'll land on the contact itself, where the Outreach box below lets you queue more sources for it without waiting.</p>
             </div>
           </div>
-          <div class="bg-white p-5 rounded-xl border h-fit space-y-4"><h3 class="font-bold">Follow-up</h3><label class="block text-xs text-slate-500">Status<select id="contact-status" class="mt-1 w-full border rounded-lg p-2 text-sm"><option>New</option><option>Researching</option><option>Contacted</option><option>Interested</option><option>Demo Scheduled</option><option>Customer</option><option>Not Interested</option></select></label><label class="block text-xs text-slate-500">Last contacted<input id="contact-last-contacted" type="date" class="mt-1 w-full border rounded-lg p-2 text-sm"></label><label class="block text-xs text-slate-500">Next follow-up<input id="contact-next-followup" type="date" class="mt-1 w-full border rounded-lg p-2 text-sm"></label></div>
+          <div class="space-y-5 h-fit">
+            <div class="bg-white p-5 rounded-xl border space-y-4"><h3 class="font-bold">Follow-up</h3><label class="block text-xs text-slate-500">Status<select id="contact-status" class="mt-1 w-full border rounded-lg p-2 text-sm"><option>New</option><option>Researching</option><option>Contacted</option><option>Interested</option><option>Demo Scheduled</option><option>Customer</option><option>Not Interested</option><option>Asked to DM</option><option>Agreed to DM</option><option>In conversation</option><option>No response</option><option>Trial</option><option>Not relevant</option></select></label><label class="block text-xs text-slate-500">Last contacted<input id="contact-last-contacted" type="date" class="mt-1 w-full border rounded-lg p-2 text-sm"></label><label class="block text-xs text-slate-500">Next follow-up<input id="contact-next-followup" type="date" class="mt-1 w-full border rounded-lg p-2 text-sm"></label></div>
+            <div id="contact-notes-card" class="hidden bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+              <h3 class="text-base font-bold text-slate-900 border-b pb-2">Contact Notes</h3>
+              <div class="space-y-2">
+                <textarea id="new-contact-note-text" rows="2" placeholder="Write a note or call record…" class="w-full text-sm border border-slate-300 rounded-lg p-2 focus:ring-brand-500"></textarea>
+                <button onclick="addContactNote()" class="w-full py-1.5 bg-brand-500 hover:bg-brand-600 text-white rounded-lg text-xs font-semibold transition">+ Add Note</button>
+              </div>
+              <div id="contact-notes-timeline" class="space-y-3 pt-2 max-h-96 overflow-y-auto custom-scrollbar"></div>
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -308,7 +349,7 @@
         </div>
 
         <!-- Browsable Web Cards List -->
-        <div id="companies-cards-container" class="flex flex-col gap-3"></div>
+        <div id="companies-cards-container" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
 
         <!-- Bottom Pagination -->
         <div id="bottom-pagination-controls" class="flex items-center justify-center gap-2 mt-8"></div>
@@ -787,6 +828,15 @@
           </div>
         </div>
 
+        <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-3">
+          <div>
+            <h4 class="text-sm font-bold text-slate-800">Contact categories</h4>
+            <p class="text-xs text-slate-500 mt-1">One-off cleanup: re-checks contacts that already have notes or outreach history but no category, and maps them into your taxonomy. Skips anything already categorized or with no stored text to go on.</p>
+          </div>
+          <button onclick="startContactCategoryBackfill()" id="contact-backfill-btn" type="button" class="px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-semibold disabled:opacity-50">Backfill categories</button>
+          <p id="contact-backfill-status" class="hidden text-xs text-slate-500" role="status"></p>
+        </div>
+
         <!-- Ollama Server URL & Server Detection Badge -->
         <div>
           <div class="flex items-center justify-between mb-1">
@@ -929,6 +979,8 @@
       loadCompanies(1);
       setInterval(fetchStatus, 30000);
       setInterval(fetchProcessingStatus, 5000);
+      pollContactQueue();
+      setInterval(pollContactQueue, 4000);
 
       if (location.hash && location.hash !== '#companies') {
         applyRoute(parseRouteFromHash());
@@ -942,6 +994,11 @@
         const colBtn = document.getElementById('columns-btn');
         if (colPopover && !colPopover.contains(e.target) && !colBtn.contains(e.target)) {
           colPopover.classList.add('hidden');
+        }
+        const queuePanel = document.getElementById('contact-queue-panel');
+        const queueBtn = document.getElementById('contact-queue-btn');
+        if (queuePanel && !queuePanel.contains(e.target) && !queueBtn.contains(e.target)) {
+          queuePanel.classList.add('hidden');
         }
       });
     });
@@ -1222,8 +1279,24 @@
       applyRoute(event.state || parseRouteFromHash());
     });
 
+    let contactSortBy = 'Name';
+    let contactSortDescending = false;
+
+    function sortContacts(column) {
+      if (contactSortBy === column) contactSortDescending = !contactSortDescending;
+      else { contactSortBy = column; contactSortDescending = false; }
+      loadContacts();
+    }
+
+    function renderContactSortIndicators() {
+      const ids = {'Name': 'contact-sort-indicator-name', 'Status': 'contact-sort-indicator-status', 'Next follow-up': 'contact-sort-indicator-followup'};
+      for (const [column, id] of Object.entries(ids)) {
+        document.getElementById(id).textContent = column === contactSortBy ? (contactSortDescending ? '↓' : '↑') : '';
+      }
+    }
+
     async function loadContacts() {
-      const params = new URLSearchParams({query: document.getElementById('contacts-search').value, status: document.getElementById('contacts-status-filter').value, category: document.getElementById('contacts-category-filter').value, subcategory: document.getElementById('contacts-subcategory-filter').value});
+      const params = new URLSearchParams({query: document.getElementById('contacts-search').value, status: document.getElementById('contacts-status-filter').value, category: document.getElementById('contacts-category-filter').value, subcategory: document.getElementById('contacts-subcategory-filter').value, sort_by: contactSortBy, descending: contactSortDescending});
       try {
         const response = await fetch(`/api/contacts?${params}`);
         const data = await response.json();
@@ -1242,11 +1315,12 @@
         subcategoryFilter.value = selectedSubcategory;
         document.getElementById('contacts-count').textContent = `${data.total} contacts`;
         document.getElementById('contacts-tbody').innerHTML = data.contacts.map(c => {
-          const name = `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Unnamed contact';
+          const name = `${c.first_name || ''} ${c.last_name || ''}`.trim() || (c.name_pending ? '⏳ Processing…' : 'Unnamed contact');
           const profiles = c.profile_urls || (c.profile_url ? [c.profile_url] : []);
           const phones = c.phones || (c.phone ? [c.phone] : []);
-          return `<tr onclick="openContact('${escapeJs(c.contact_id)}')" class="cursor-pointer hover:bg-brand-50/50"><td class="px-4 py-3 font-semibold">${escapeHtml(name)}</td><td class="px-4 py-3">${escapeHtml((c.organization_category || '').replace(/_/g, ' ') || '—')}</td><td class="px-4 py-3">${escapeHtml((c.subcategory || '').replace(/_/g, ' ') || '—')}</td><td class="px-4 py-3"><span class="badge ${getStatusBadge(c.status)}">${escapeHtml(c.status || 'New')}</span></td><td class="px-4 py-3">${profiles.length ? `<button onclick="event.stopPropagation(); openContactUrl('${escapeJs(profiles[0])}')" class="text-brand-600 underline">Open profile${profiles.length > 1 ? ` (+${profiles.length - 1})` : ''}</button>` : '—'}</td><td class="px-4 py-3">${escapeHtml(phones[0] || '—')}${phones.length > 1 ? ` (+${phones.length - 1})` : ''}</td><td class="px-4 py-3">${escapeHtml(c.next_followup || '—')}</td></tr>`;
+          return `<tr onclick="openContact('${escapeJs(c.contact_id)}')" class="cursor-pointer hover:bg-brand-50/50"><td class="px-4 py-3 font-semibold${c.name_pending ? ' text-amber-600' : ''}">${escapeHtml(name)}</td><td class="px-4 py-3">${escapeHtml((c.organization_category || '').replace(/_/g, ' ') || '—')}</td><td class="px-4 py-3">${escapeHtml((c.subcategory || '').replace(/_/g, ' ') || '—')}</td><td class="px-4 py-3"><span class="badge ${getStatusBadge(c.status)}">${escapeHtml(c.status || 'New')}</span></td><td class="px-4 py-3">${profiles.length ? `<button onclick="event.stopPropagation(); openContactUrl('${escapeJs(profiles[0])}')" class="text-brand-600 underline">Open profile${profiles.length > 1 ? ` (+${profiles.length - 1})` : ''}</button>` : '—'}</td><td class="px-4 py-3">${escapeHtml(phones[0] || '—')}${phones.length > 1 ? ` (+${phones.length - 1})` : ''}</td><td class="px-4 py-3">${escapeHtml(c.next_followup || '—')}</td></tr>`;
         }).join('') || '<tr><td colspan="7" class="px-4 py-10 text-center text-slate-400">No contacts yet. Add one to start tracking outreach.</td></tr>';
+        renderContactSortIndicators();
       } catch (error) { toast(error.message, 'error'); }
     }
 
@@ -1285,6 +1359,7 @@
     function setContactDraftUI(isDraft) {
       document.getElementById('contact-extract-panel').classList.toggle('hidden', !isDraft);
       document.getElementById('contact-outreach-card').classList.toggle('hidden', isDraft);
+      document.getElementById('contact-notes-card').classList.toggle('hidden', isDraft);
       document.getElementById('contact-delete-btn').classList.toggle('hidden', isDraft);
     }
 
@@ -1293,10 +1368,12 @@
       document.getElementById('contacts-list-view').classList.add('hidden');
       document.getElementById('contact-detail-view').classList.remove('hidden');
       document.getElementById('contact-detail-title').textContent = 'New contact';
+      document.getElementById('contact-pending-badge').classList.add('hidden');
       for (const id of ['contact-first-name','contact-last-name','contact-general-info','contact-last-contacted','contact-next-followup']) {
         document.getElementById(id).value = '';
       }
       for (const id of ['contact-profile-urls','contact-websites','contact-emails','contact-phones']) renderMultiValueField(id, []);
+      renderMutualFriends([]);
       document.getElementById('contact-status').value = 'New';
       populateContactCategories('', '');
       document.getElementById('contact-extract-url').value = '';
@@ -1304,7 +1381,26 @@
       document.getElementById('contact-outreach-text').value = '';
       document.getElementById('contact-outreach-url').value = '';
       renderContactOutreach([]);
+      document.getElementById('new-contact-note-text').value = '';
+      renderContactNotesTimeline([]);
       setContactDraftUI(true);
+    }
+
+    function contactDisplayName(c) {
+      return `${c.first_name || ''} ${c.last_name || ''}`.trim() || (c.name_pending ? 'New contact' : 'Contact');
+    }
+
+    function updateContactPendingBadge(c) {
+      document.getElementById('contact-pending-badge').classList.toggle('hidden', !c.name_pending);
+    }
+
+    function renderMutualFriends(names) {
+      const card = document.getElementById('contact-mutual-friends-card');
+      const list = document.getElementById('contact-mutual-friends-list');
+      const clean = (names || []).filter(Boolean);
+      card.classList.toggle('hidden', clean.length === 0);
+      if (!clean.length) { list.innerHTML = ''; return; }
+      list.innerHTML = clean.map(name => `<span class="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-100 text-amber-800 rounded-full text-xs font-semibold">${escapeHtml(name)}</span>`).join('');
     }
 
     async function openContact(id, fromHistory = false) {
@@ -1316,16 +1412,28 @@
         document.getElementById('contacts-list-view').classList.add('hidden');
         document.getElementById('contact-detail-view').classList.remove('hidden');
         const c = currentContact;
-        document.getElementById('contact-detail-title').textContent = `${c.first_name || ''} ${c.last_name || ''}`.trim() || 'Contact';
+        document.getElementById('contact-detail-title').textContent = contactDisplayName(c);
+        updateContactPendingBadge(c);
         const fields = {'contact-first-name':'first_name','contact-last-name':'last_name','contact-general-info':'general_info','contact-status':'status','contact-last-contacted':'last_contacted','contact-next-followup':'next_followup'};
         for (const [element, key] of Object.entries(fields)) document.getElementById(element).value = (c[key] || '').slice(0, element.includes('contacted') || element.includes('followup') ? 10 : undefined);
         renderMultiValueField('contact-profile-urls', c.profile_urls || (c.profile_url ? [c.profile_url] : []));
         renderMultiValueField('contact-websites', c.websites || (c.website ? [c.website] : []));
         renderMultiValueField('contact-emails', c.emails || (c.email ? [c.email] : []));
         renderMultiValueField('contact-phones', c.phones || (c.phone ? [c.phone] : []));
+        renderMutualFriends(c.mutual_friends || []);
         populateContactCategories(c.organization_category || '', c.subcategory || '');
+        // These four are "compose new entry" boxes, not fields that mirror the contact record --
+        // nothing above already overwrites them with this contact's own data, so whatever was
+        // typed for whichever contact you had open before would otherwise still be sitting here.
+        document.getElementById('contact-outreach-text').value = '';
+        document.getElementById('contact-outreach-url').value = '';
+        document.getElementById('contact-extract-url').value = '';
+        document.getElementById('contact-extract-text').value = '';
+        document.getElementById('new-contact-note-text').value = '';
         renderContactOutreach(c.outreach || []);
+        renderContactNotesTimeline(c.notes || []);
         setContactDraftUI(false);
+        refreshContactOutreachButtonsUI();
         if (!fromHistory) pushRoute();
       } catch (error) { toast(error.message, 'error'); }
     }
@@ -1338,8 +1446,22 @@
       if (!fromHistory) pushRoute();
     }
 
-    async function saveContact() {
+    function unionCaseInsensitive(formValues, otherValues) {
+      const seen = new Set(formValues.map(v => v.toLowerCase()));
+      const merged = [...formValues];
+      for (const v of (otherValues || [])) {
+        if (v && !seen.has(v.toLowerCase())) { merged.push(v); seen.add(v.toLowerCase()); }
+      }
+      return merged;
+    }
+
+    async function saveContact(goBack = false) {
       if (!currentContact) return;
+      // Captured by reference, not by id: lets us detect "the user navigated away before this
+      // request resolved" even for a not-yet-saved draft (which has no id yet). If the view has
+      // moved on to something else by the time we're done, we must not touch its shared state.
+      const contactRef = currentContact;
+      const isDraft = Boolean(contactRef.draft);
       const fields = {'first_name':'contact-first-name','last_name':'contact-last-name','organization_category':'contact-category','subcategory':'contact-subcategory','general_info':'contact-general-info','status':'contact-status','last_contacted':'contact-last-contacted','next_followup':'contact-next-followup'};
       const payload = {};
       for (const [key, element] of Object.entries(fields)) payload[key] = document.getElementById(element).value.trim();
@@ -1347,15 +1469,39 @@
       payload.websites = collectMultiValueField('contact-websites');
       payload.emails = collectMultiValueField('contact-emails');
       payload.phones = collectMultiValueField('contact-phones');
-      if (!payload.first_name && !payload.last_name) { toast('Enter a first or last name', 'error'); return; }
+      if (!payload.first_name && !payload.last_name) {
+        // A nameless contact is fine to save as long as something is still queued to fill it
+        // in — reject only once there's truly nothing in flight that could supply a name.
+        const hasQueueActivity = !isDraft && contactQueueJobs.some(j => j.contact_id === contactRef.contact_id);
+        if (!hasQueueActivity) { toast('Enter a first or last name', 'error'); return; }
+      }
       try {
-        const isDraft = Boolean(currentContact.draft);
-        const response = await fetch(isDraft ? '/api/contacts' : `/api/contacts/${encodeURIComponent(currentContact.contact_id)}`, {method:isDraft ? 'POST' : 'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+        if (!isDraft) {
+          // A queued background merge may have added fields since this form was last loaded.
+          // Union them in so saving the form you're looking at can never erase that background work.
+          try {
+            const latestRes = await fetch(`/api/contacts/${encodeURIComponent(contactRef.contact_id)}`);
+            const latestData = await latestRes.json();
+            if (latestRes.ok && latestData.contact) {
+              payload.profile_urls = unionCaseInsensitive(payload.profile_urls, latestData.contact.profile_urls);
+              payload.websites = unionCaseInsensitive(payload.websites, latestData.contact.websites);
+              payload.emails = unionCaseInsensitive(payload.emails, latestData.contact.emails);
+              payload.phones = unionCaseInsensitive(payload.phones, latestData.contact.phones);
+            }
+          } catch { /* best effort — fall back to the form's own values */ }
+        }
+        const response = await fetch(isDraft ? '/api/contacts' : `/api/contacts/${encodeURIComponent(contactRef.contact_id)}`, {method:isDraft ? 'POST' : 'PUT', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
         const data = await response.json();
         if (!response.ok) throw new Error(data.detail || 'Could not save contact');
-        currentContact = data.contact;
-        document.getElementById('contact-detail-title').textContent = `${payload.first_name} ${payload.last_name}`.trim() || 'Contact';
-        if (isDraft) setContactDraftUI(false);
+        if (currentContact === contactRef) {
+          currentContact = data.contact;
+          document.getElementById('contact-detail-title').textContent = contactDisplayName(currentContact);
+          updateContactPendingBadge(currentContact);
+          if (isDraft) setContactDraftUI(false);
+          toast('Contact saved', 'success');
+          if (goBack) { closeContactDetail(); return; }
+          return;
+        }
         toast('Contact saved', 'success');
       } catch (error) { toast(error.message, 'error'); }
     }
@@ -1364,11 +1510,6 @@
       if (!currentContact || currentContact.draft) return;
       const name = `${currentContact.first_name || ''} ${currentContact.last_name || ''}`.trim() || 'this contact';
       if (!confirm(`Delete “${name}”? This cannot be undone.`)) return;
-      const confirmation = prompt(`Type the contact's name exactly to confirm permanent deletion: “${name}”`);
-      if (confirmation === null || confirmation.trim() !== name) {
-        toast('Name did not match. Nothing was deleted.', 'info');
-        return;
-      }
       try {
         const response = await fetch(`/api/contacts/${encodeURIComponent(currentContact.contact_id)}`, {method: 'DELETE'});
         const data = await response.json();
@@ -1378,10 +1519,23 @@
       } catch (error) { toast(error.message, 'error'); }
     }
 
+    function applyExtractedContactFields(e) {
+      if (e.first_name) document.getElementById('contact-first-name').value = e.first_name;
+      if (e.last_name) document.getElementById('contact-last-name').value = e.last_name;
+      if (e.general_info) document.getElementById('contact-general-info').value = e.general_info;
+      if (e.emails.length) renderMultiValueField('contact-emails', e.emails);
+      if (e.phones.length) renderMultiValueField('contact-phones', e.phones);
+      if (e.websites.length) renderMultiValueField('contact-websites', e.websites);
+      if (e.profile_urls.length) renderMultiValueField('contact-profile-urls', e.profile_urls);
+      if (e.mutual_friends && e.mutual_friends.length) renderMutualFriends(e.mutual_friends);
+      if (e.organization_category) populateContactCategories(e.organization_category, e.subcategory || '');
+    }
+
     async function extractContactFromSource() {
       const url = document.getElementById('contact-extract-url').value.trim();
       const text = document.getElementById('contact-extract-text').value.trim();
       if (!url && !text) { toast('Paste text or a profile URL first', 'error'); return; }
+      const contactRef = currentContact;
       const button = document.getElementById('contact-extract-btn');
       button.disabled = true;
       button.textContent = 'Extracting…';
@@ -1389,21 +1543,61 @@
         const response = await fetch('/api/contacts/extract', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({url, text})});
         const data = await response.json();
         if (!response.ok) throw new Error(data.detail || 'Could not extract contact details');
-        const e = data.extracted;
-        if (e.first_name) document.getElementById('contact-first-name').value = e.first_name;
-        if (e.last_name) document.getElementById('contact-last-name').value = e.last_name;
-        if (e.general_info) document.getElementById('contact-general-info').value = e.general_info;
-        if (e.emails.length) renderMultiValueField('contact-emails', e.emails);
-        if (e.phones.length) renderMultiValueField('contact-phones', e.phones);
-        if (e.websites.length) renderMultiValueField('contact-websites', e.websites);
-        if (e.profile_urls.length) renderMultiValueField('contact-profile-urls', e.profile_urls);
-        if (e.organization_category) populateContactCategories(e.organization_category, e.subcategory || '');
-        toast('Fields filled in — review and save', 'success');
+        // Only fill the form if it's still showing the same draft — if the user moved on to
+        // something else while this was processing, filling it now would corrupt that view.
+        if (currentContact === contactRef) {
+          applyExtractedContactFields(data.extracted);
+          toast('Fields filled in — review and save', 'success');
+        } else {
+          toast('Extraction finished, but you had already moved on — queue it next time to review later', 'info');
+        }
       } catch (error) {
         toast(error.message, 'error');
       } finally {
         button.disabled = false;
         button.textContent = 'Extract into fields';
+      }
+    }
+
+    async function queueContactExtraction() {
+      if (!currentContact || !currentContact.draft) return;
+      const url = document.getElementById('contact-extract-url').value.trim();
+      const text = document.getElementById('contact-extract-text').value.trim();
+      if (!url && !text) { toast('Paste text or a profile URL first', 'error'); return; }
+      const button = document.getElementById('contact-extract-queue-btn');
+      button.disabled = true;
+      try {
+        // Saves whatever is already filled in (even nothing but the pasted source) right now,
+        // with a placeholder name if none was typed, and queues AI extraction to fill the rest
+        // in the background — so you never have to wait for the first pass before moving on.
+        const payload = {
+          url, text,
+          first_name: document.getElementById('contact-first-name').value.trim(),
+          last_name: document.getElementById('contact-last-name').value.trim(),
+          organization_category: document.getElementById('contact-category').value,
+          subcategory: document.getElementById('contact-subcategory').value,
+          status: document.getElementById('contact-status').value,
+          next_followup: document.getElementById('contact-next-followup').value.trim(),
+          last_contacted: document.getElementById('contact-last-contacted').value.trim(),
+          general_info: document.getElementById('contact-general-info').value.trim(),
+          profile_urls: collectMultiValueField('contact-profile-urls'),
+          websites: collectMultiValueField('contact-websites'),
+          emails: collectMultiValueField('contact-emails'),
+          phones: collectMultiValueField('contact-phones'),
+        };
+        const response = await fetch('/api/contacts/queue/extract', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not queue extraction');
+        toast('Saved — AI will fill in the rest in the background', 'success');
+        await pollContactQueue();
+        // Stay on this same contact instead of bouncing to the list — it's now a real, saved
+        // record, so switch into the normal (non-draft) view: the Outreach box's own "Add to
+        // queue" button lets you keep pasting more sources into it without ever leaving.
+        await openContact(data.contact.contact_id);
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        button.disabled = false;
       }
     }
 
@@ -1445,35 +1639,336 @@
       document.getElementById('contact-outreach-list').innerHTML = entries.map(entry => `<article class="border rounded-lg p-3 bg-slate-50"><div class="text-xs text-slate-400 mb-2">${escapeHtml(entry.created_at || '')}</div><div class="text-sm whitespace-pre-wrap break-words">${escapeHtml(entry.text || '')}</div>${entry.url ? `<div class="mt-1 text-xs"><a href="#" onclick="event.preventDefault(); openContactUrl('${escapeJs(entry.url)}')" class="text-brand-600 underline break-all">${escapeHtml(entry.url)}</a></div>` : ''}</article>`).join('') || '<p class="text-xs text-slate-400">No outreach history yet.</p>';
     }
 
+    function refreshContactFieldsUI() {
+      const c = currentContact;
+      if (!c) return;
+      document.getElementById('contact-last-contacted').value = (c.last_contacted || '').slice(0, 10);
+      document.getElementById('contact-general-info').value = c.general_info || '';
+      renderMultiValueField('contact-profile-urls', c.profile_urls || []);
+      renderMultiValueField('contact-websites', c.websites || []);
+      renderMultiValueField('contact-emails', c.emails || []);
+      renderMultiValueField('contact-phones', c.phones || []);
+      renderMutualFriends(c.mutual_friends || []);
+      renderContactOutreach(c.outreach || []);
+      renderContactNotesTimeline(c.notes || []);
+    }
+
+    // Keyed by contact_id, not a single shared flag -- the outreach buttons are one DOM element
+    // reused for whichever contact is open, so a flag alone would freeze them for every contact
+    // while any one contact's submission is still in flight. Checking this set against whichever
+    // contact is currently open keeps each contact's submission independent of the others.
+    const contactOutreachBusyIds = new Set();
+
+    function refreshContactOutreachButtonsUI() {
+      if (!currentContact || currentContact.draft) return;
+      const busy = contactOutreachBusyIds.has(currentContact.contact_id);
+      const button = document.getElementById('contact-outreach-btn');
+      const queueButton = document.getElementById('contact-outreach-queue-btn');
+      button.disabled = busy;
+      button.textContent = busy ? 'Processing…' : 'Add history entry';
+      queueButton.disabled = busy;
+    }
+
     async function addContactOutreach() {
       if (!currentContact) return;
       const text = document.getElementById('contact-outreach-text').value.trim();
       const url = document.getElementById('contact-outreach-url').value.trim();
       if (!text && !url) { toast('Paste an outreach entry first', 'error'); return; }
-      const button = document.getElementById('contact-outreach-btn');
-      button.disabled = true;
-      button.textContent = 'Processing…';
+      const contactRef = currentContact;
+      if (contactOutreachBusyIds.has(contactRef.contact_id)) return;
+      contactOutreachBusyIds.add(contactRef.contact_id);
+      refreshContactOutreachButtonsUI();
       try {
-        const response = await fetch(`/api/contacts/${encodeURIComponent(currentContact.contact_id)}/outreach`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, url})});
+        const response = await fetch(`/api/contacts/${encodeURIComponent(contactRef.contact_id)}/outreach`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, url})});
         const data = await response.json();
         if (!response.ok) throw new Error(data.detail || 'Could not add history entry');
-        currentContact = data.contact;
-        document.getElementById('contact-outreach-text').value = '';
-        document.getElementById('contact-outreach-url').value = '';
-        document.getElementById('contact-last-contacted').value = (currentContact.last_contacted || '').slice(0,10);
-        document.getElementById('contact-general-info').value = currentContact.general_info || '';
-        renderMultiValueField('contact-profile-urls', currentContact.profile_urls || []);
-        renderMultiValueField('contact-websites', currentContact.websites || []);
-        renderMultiValueField('contact-emails', currentContact.emails || []);
-        renderMultiValueField('contact-phones', currentContact.phones || []);
-        renderContactOutreach(currentContact.outreach || []);
+        if (currentContact === contactRef) {
+          currentContact = data.contact;
+          document.getElementById('contact-outreach-text').value = '';
+          document.getElementById('contact-outreach-url').value = '';
+          refreshContactFieldsUI();
+        }
         toast(data.added && data.added.length ? `Logged entry — ${data.added.join(', ')}` : 'Outreach history added', 'success');
       } catch (error) {
         toast(error.message, 'error');
       } finally {
-        button.disabled = false;
-        button.textContent = 'Add history entry';
+        contactOutreachBusyIds.delete(contactRef.contact_id);
+        refreshContactOutreachButtonsUI();
       }
+    }
+
+    async function queueContactOutreach() {
+      if (!currentContact || currentContact.draft) return;
+      const text = document.getElementById('contact-outreach-text').value.trim();
+      const url = document.getElementById('contact-outreach-url').value.trim();
+      if (!text && !url) { toast('Paste an outreach entry first', 'error'); return; }
+      const contactRef = currentContact;
+      if (contactOutreachBusyIds.has(contactRef.contact_id)) return;
+      contactOutreachBusyIds.add(contactRef.contact_id);
+      refreshContactOutreachButtonsUI();
+      try {
+        const response = await fetch(`/api/contacts/${encodeURIComponent(contactRef.contact_id)}/outreach/queue`, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, url})});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not queue history entry');
+        if (currentContact === contactRef) {
+          currentContact = data.contact;
+          document.getElementById('contact-outreach-text').value = '';
+          document.getElementById('contact-outreach-url').value = '';
+          refreshContactFieldsUI();
+        }
+        toast('Logged — AI will catalog it in the background. You can move on now.', 'success');
+        pollContactQueue();
+      } catch (error) {
+        toast(error.message, 'error');
+      } finally {
+        contactOutreachBusyIds.delete(contactRef.contact_id);
+        refreshContactOutreachButtonsUI();
+      }
+    }
+
+    // Contact notes timeline — mirrors the company Follow-up Notes card.
+    function renderContactNotesTimeline(notes) {
+      const container = document.getElementById('contact-notes-timeline');
+      if (!notes || notes.length === 0) {
+        container.innerHTML = '<span class="text-xs text-slate-400">No notes yet. Add one above.</span>';
+        return;
+      }
+      container.innerHTML = notes.map(n => `
+        <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs space-y-1.5" id="contact-note-card-${escapeHtml(n.id)}">
+          <div class="flex items-center justify-between text-slate-400">
+            <span>${n.created_at ? n.created_at.slice(0, 16).replace('T', ' ') : 'Date unknown'}</span>
+            <div class="flex gap-2" id="contact-note-actions-${escapeHtml(n.id)}">
+              <button onclick="startEditContactNote('${escapeJs(n.id)}')" class="hover:text-slate-700">Edit</button>
+              <button onclick="deleteContactNote('${escapeJs(n.id)}')" class="text-rose-500 hover:text-rose-700 font-bold">Delete</button>
+            </div>
+          </div>
+          <p class="text-slate-800 whitespace-pre-wrap font-sans text-xs" id="contact-note-text-${escapeHtml(n.id)}">${escapeHtml(n.text)}</p>
+          <div class="hidden" id="contact-note-editor-${escapeHtml(n.id)}">
+            <textarea rows="3" class="w-full text-xs border border-brand-400 rounded-lg p-2 focus:ring-brand-500 resize-y font-sans" id="contact-note-textarea-${escapeHtml(n.id)}">${escapeHtml(n.text)}</textarea>
+            <div class="flex gap-2 mt-1.5">
+              <button onclick="saveContactNoteEdit('${escapeJs(n.id)}')" class="px-3 py-1 bg-brand-500 hover:bg-brand-600 text-white rounded-lg text-xs font-semibold">Save</button>
+              <button onclick="cancelContactNoteEdit('${escapeJs(n.id)}', '${escapeJs(n.text)}')" class="px-3 py-1 border border-slate-300 hover:bg-slate-100 rounded-lg text-xs font-semibold">Cancel</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function addContactNote() {
+      if (!currentContact || currentContact.draft) return;
+      const input = document.getElementById('new-contact-note-text');
+      const text = input.value.trim();
+      if (!text) return;
+      const contactRef = currentContact;
+      try {
+        const res = await fetch(`/api/contacts/${encodeURIComponent(contactRef.contact_id)}/notes`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text}),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not add note');
+        input.value = '';
+        if (currentContact === contactRef) { currentContact.notes = data.notes; renderContactNotesTimeline(data.notes); }
+        toast('Note added!', 'success');
+      } catch (err) {
+        toast(`Failed to add note: ${err.message}`, 'error');
+      }
+    }
+
+    function startEditContactNote(noteId) {
+      document.getElementById(`contact-note-text-${noteId}`)?.classList.add('hidden');
+      document.getElementById(`contact-note-editor-${noteId}`)?.classList.remove('hidden');
+      document.getElementById(`contact-note-actions-${noteId}`)?.classList.add('hidden');
+      const textareaEl = document.getElementById(`contact-note-textarea-${noteId}`);
+      if (textareaEl) { textareaEl.focus(); textareaEl.selectionStart = textareaEl.value.length; }
+    }
+
+    function cancelContactNoteEdit(noteId, originalText) {
+      const textareaEl = document.getElementById(`contact-note-textarea-${noteId}`);
+      if (textareaEl) textareaEl.value = originalText;
+      document.getElementById(`contact-note-text-${noteId}`)?.classList.remove('hidden');
+      document.getElementById(`contact-note-editor-${noteId}`)?.classList.add('hidden');
+      document.getElementById(`contact-note-actions-${noteId}`)?.classList.remove('hidden');
+    }
+
+    async function saveContactNoteEdit(noteId) {
+      if (!currentContact || currentContact.draft) return;
+      const textareaEl = document.getElementById(`contact-note-textarea-${noteId}`);
+      if (!textareaEl) return;
+      const newText = textareaEl.value.trim();
+      if (!newText) { toast('Note cannot be empty.', 'error'); return; }
+      const contactRef = currentContact;
+      try {
+        const res = await fetch(`/api/contacts/${encodeURIComponent(contactRef.contact_id)}/notes/${encodeURIComponent(noteId)}`, {
+          method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: newText}),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not update note');
+        if (currentContact === contactRef) { currentContact.notes = data.notes; renderContactNotesTimeline(data.notes); }
+        toast('Note updated!', 'success');
+      } catch (err) {
+        toast(`Failed to update note: ${err.message}`, 'error');
+      }
+    }
+
+    async function deleteContactNote(noteId) {
+      if (!currentContact || currentContact.draft) return;
+      if (!confirm('Delete this note?')) return;
+      const contactRef = currentContact;
+      try {
+        const res = await fetch(`/api/contacts/${encodeURIComponent(contactRef.contact_id)}/notes/${encodeURIComponent(noteId)}`, {method: 'DELETE'});
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not delete note');
+        if (currentContact === contactRef) { currentContact.notes = data.notes; renderContactNotesTimeline(data.notes); }
+        toast('Note deleted', 'info');
+      } catch (err) {
+        toast(`Failed to delete note: ${err.message}`, 'error');
+      }
+    }
+
+    // Background contact processing queue — every queued job already targets a real, saved
+    // contact (new ones are created immediately with a placeholder name), so there is no
+    // separate "review a draft" step: a finished job just means that contact's fields updated.
+    let contactQueueJobs = [];
+    const dismissedContactQueueJobIds = new Set();
+
+    // Re-scans contacts that already have stored text (notes/outreach history) but no category
+    // yet, asking the AI to map them into the existing taxonomy -- without requiring the user to
+    // paste anything new. A single global job (not per-contact, unlike the queue above).
+    async function startContactCategoryBackfill() {
+      const btn = document.getElementById('contact-backfill-btn');
+      const status = document.getElementById('contact-backfill-status');
+      btn.disabled = true;
+      status.classList.remove('hidden');
+      status.textContent = 'Scanning contacts…';
+      try {
+        const response = await fetch('/api/contacts/categories/backfill', {method: 'POST'});
+        const data = await response.json();
+        if (!response.ok && response.status !== 409) throw new Error(data.detail || 'Could not start backfill');
+        pollContactCategoryBackfill();
+      } catch (error) {
+        toast(error.message, 'error');
+        btn.disabled = false;
+        status.classList.add('hidden');
+      }
+    }
+
+    async function pollContactCategoryBackfill() {
+      const btn = document.getElementById('contact-backfill-btn');
+      const status = document.getElementById('contact-backfill-status');
+      let job;
+      try {
+        const response = await fetch('/api/contacts/categories/backfill');
+        job = (await response.json()).job || {};
+      } catch {
+        status.textContent = 'Lost connection while checking backfill status';
+        setTimeout(pollContactCategoryBackfill, 3000);
+        return;
+      }
+      if (job.status === 'running') {
+        status.textContent = job.total ? `Scanning contacts… ${job.processed || 0}/${job.total}` : 'Scanning contacts…';
+        setTimeout(pollContactCategoryBackfill, 1500);
+        return;
+      }
+      btn.disabled = false;
+      if (job.status === 'done') {
+        status.textContent = job.total ? `Done — set category on ${job.updated || 0} of ${job.total} contact(s) checked` : 'Done — no contacts needed a category';
+        toast(job.updated ? `Backfilled category for ${job.updated} contact(s)` : 'No missing categories found', 'success');
+        loadContacts();
+      } else if (job.status === 'error') {
+        status.textContent = `Backfill failed: ${job.error || 'unknown error'}`;
+        toast('Category backfill failed', 'error');
+      }
+    }
+
+    async function pollContactQueue() {
+      try {
+        const res = await fetch('/api/contacts/queue');
+        const data = await res.json();
+        if (!res.ok) return;
+        contactQueueJobs = (data.jobs || []).filter(job => !dismissedContactQueueJobIds.has(job.job_id));
+
+        for (const job of contactQueueJobs) {
+          if (job.status !== 'done' && job.status !== 'error') continue;
+          if (job.status === 'done' && currentContact && !currentContact.draft && currentContact.contact_id === job.contact_id) {
+            // The job already merged into the contact on disk; just bring the open form in sync.
+            try {
+              const contactRes = await fetch(`/api/contacts/${encodeURIComponent(job.contact_id)}`);
+              const contactData = await contactRes.json();
+              if (contactRes.ok && currentContact && currentContact.contact_id === job.contact_id) {
+                currentContact = contactData.contact;
+                document.getElementById('contact-detail-title').textContent = contactDisplayName(currentContact);
+                updateContactPendingBadge(currentContact);
+                document.getElementById('contact-first-name').value = currentContact.first_name || '';
+                document.getElementById('contact-last-name').value = currentContact.last_name || '';
+                if (currentContact.organization_category) populateContactCategories(currentContact.organization_category, currentContact.subcategory || '');
+                refreshContactFieldsUI();
+                if (job.added && job.added.length) toast(`Background update — ${job.added.join(', ')}`, 'success');
+              }
+            } catch { /* best effort refresh; the data is safely on disk regardless */ }
+          } else if (job.status === 'error') {
+            toast(`Background processing failed for a queued entry: ${job.error}`, 'error');
+            continue; // leave failed jobs visible in the panel until the user dismisses them
+          }
+          dismissedContactQueueJobIds.add(job.job_id);
+          fetch(`/api/contacts/queue/${job.job_id}`, {method: 'DELETE'}).catch(() => {});
+        }
+        contactQueueJobs = contactQueueJobs.filter(job => !dismissedContactQueueJobIds.has(job.job_id));
+        renderContactQueueBadge();
+        if (!document.getElementById('contact-queue-panel').classList.contains('hidden')) renderContactQueuePanel();
+      } catch { /* offline or server restarting — try again on the next tick */ }
+    }
+
+    function renderContactQueueBadge() {
+      const btn = document.getElementById('contact-queue-btn');
+      const pending = contactQueueJobs.filter(j => j.status === 'queued' || j.status === 'processing').length;
+      const failed = contactQueueJobs.filter(j => j.status === 'error').length;
+      document.getElementById('contact-queue-badge').textContent = pending > 0 ? `${pending}…` : String(contactQueueJobs.length);
+      btn.style.display = contactQueueJobs.length > 0 ? 'inline-flex' : 'none';
+      btn.classList.toggle('border-amber-300', failed > 0);
+      btn.classList.toggle('text-amber-700', failed > 0);
+    }
+
+    function toggleContactQueuePanel() {
+      const panel = document.getElementById('contact-queue-panel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) renderContactQueuePanel();
+    }
+
+    function renderContactQueuePanel() {
+      const panel = document.getElementById('contact-queue-panel');
+      if (!contactQueueJobs.length) {
+        panel.innerHTML = '<p class="text-slate-400 p-2">Nothing queued right now.</p>';
+        return;
+      }
+      const statusLabel = {queued: 'Waiting…', processing: 'Processing…', done: 'Ready', error: 'Failed'};
+      panel.innerHTML = contactQueueJobs.map(job => `
+        <div class="p-2.5 border border-slate-200 rounded-lg space-y-1.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-semibold text-slate-700">${job.kind === 'new' ? 'New contact' : 'Append to contact'}</span>
+            <span class="text-[11px] font-semibold ${job.status === 'error' ? 'text-rose-600' : job.status === 'done' ? 'text-emerald-600' : 'text-slate-400'}">${statusLabel[job.status] || job.status}</span>
+          </div>
+          <p class="text-slate-500 truncate" title="${escapeHtml(job.preview)}">${escapeHtml(job.preview || '(no preview)')}</p>
+          ${job.status === 'error' ? `<p class="text-rose-500 text-[11px]">${escapeHtml(job.error)}</p>` : ''}
+          <div class="flex gap-2 pt-1">
+            ${job.contact_id ? `<button onclick="openQueuedContact('${escapeJs(job.contact_id)}')" class="flex-1 px-2 py-1 bg-brand-500 hover:bg-brand-600 text-white rounded-md text-[11px] font-semibold">Open contact</button>` : ''}
+            <button onclick="discardContactQueueJob('${escapeJs(job.job_id)}')" class="px-2 py-1 border border-slate-300 hover:bg-slate-100 rounded-md text-[11px] font-semibold">Dismiss</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function discardContactQueueJob(jobId) {
+      dismissedContactQueueJobIds.add(jobId);
+      contactQueueJobs = contactQueueJobs.filter(job => job.job_id !== jobId);
+      renderContactQueueBadge();
+      renderContactQueuePanel();
+      try { await fetch(`/api/contacts/queue/${encodeURIComponent(jobId)}`, {method: 'DELETE'}); } catch {}
+    }
+
+    async function openQueuedContact(contactId) {
+      document.getElementById('contact-queue-panel').classList.add('hidden');
+      switchTab('contacts');
+      await openContact(contactId);
     }
 
     function switchSourceTab(kind) {
@@ -1659,7 +2154,7 @@
 
         if (!data.companies || data.companies.length === 0) {
           container.innerHTML = `
-            <div class="bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500">
+            <div class="col-span-full bg-white rounded-xl border border-slate-200 p-12 text-center text-slate-500">
               <svg class="w-12 h-12 mx-auto text-slate-300 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
               <p class="font-semibold text-slate-700">No companies found</p>
               <p class="text-xs text-slate-400 mt-1">Try clearing your search query or adjusting your filters.</p>
@@ -1669,9 +2164,11 @@
         }
 
         if (companyView === 'table') {
+          container.className = 'flex flex-col gap-3';
           container.innerHTML = renderCompanyTable(data.companies);
           return;
         }
+        container.className = 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4';
 
         // Render Cards (The browsable list like a normal website!)
         container.innerHTML = data.companies.map(c => {
@@ -1702,43 +2199,67 @@
             catBadgeText = c.subcategory.replace(/_/g, ' ');
           }
 
+          const initial = (c.company_name || '?').trim().charAt(0).toUpperCase() || '?';
+          const accent = getStatusAccent(c.status);
+          const tint = getStatusTint(c.status);
+
+          const facts = [];
+          if (showWebsite && c.website) {
+            facts.push(`<a href="${escapeHtml(c.website.startsWith('http') ? c.website : 'https://' + c.website)}" target="_blank" onclick="event.stopPropagation()" class="flex items-center gap-2 text-brand-600 hover:underline truncate">
+              <span class="w-4 text-center shrink-0">🌐</span><span class="truncate">${escapeHtml(c.website.replace(/^https?:\/\//, ''))}</span>
+            </a>`);
+          }
+          if (showEmail && c.email_count > 0) {
+            facts.push(`<span class="flex items-center gap-2 text-slate-600"><span class="w-4 text-center shrink-0">✉️</span>${c.email_count} email${c.email_count > 1 ? 's' : ''} on file</span>`);
+          }
+          if (showPhone && c.phone_count > 0) {
+            facts.push(`<span class="flex items-center gap-2 text-slate-600"><span class="w-4 text-center shrink-0">📞</span>${c.phone_count} phone${c.phone_count > 1 ? 's' : ''} on file</span>`);
+          }
+          if (showSocials && c.social_count > 0) {
+            facts.push(`<span class="flex items-center gap-2 text-slate-600"><span class="w-4 text-center shrink-0">🔗</span>${c.social_count} social link${c.social_count > 1 ? 's' : ''}</span>`);
+          }
+          if (showLocation && c.locations && c.locations.length) {
+            facts.push(`<span class="flex items-center gap-2 text-slate-600"><span class="w-4 text-center shrink-0">📍</span><span class="truncate">${escapeHtml(c.locations.join(', '))}</span></span>`);
+          }
+
           return `
-            <div class="bg-white hover:bg-slate-50/80 transition-all rounded-xl border border-slate-200 shadow-sm p-4 cursor-pointer hover:border-brand-500/60 hover:shadow-md" onclick="openCompanyDetail('${escapeJs(c.company_id)}')">
-              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                
-                <!-- Company Title & Badges -->
-                <div class="flex items-center gap-2.5 flex-wrap">
-                  ${c.archived ? '<span class="badge bg-slate-200 text-slate-600">Archived</span>' : ''}
-                  ${showCompany ? `<h3 class="text-base font-bold text-slate-900 hover:text-brand-600 transition">${escapeHtml(c.company_name || 'Unnamed Company')}</h3>` : ''}
-                  ${showStatus ? `<span class="badge ${statusBg}">${escapeHtml(c.status || 'New')}</span>` : ''}
-                  ${catBadgeText ? `<span class="badge bg-slate-100 text-slate-700 font-medium">${escapeHtml(catBadgeText)}</span>` : ''}
+            <div class="group bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md hover:border-brand-300 transition-all cursor-pointer overflow-hidden flex flex-col" onclick="openCompanyDetail('${escapeJs(c.company_id)}')">
+              <div class="h-1 w-full ${accent}"></div>
+              <div class="p-4 flex flex-col gap-3 flex-1">
+
+                <!-- Identity -->
+                <div class="flex items-start gap-3">
+                  <div class="w-10 h-10 rounded-full ${tint} flex items-center justify-center font-bold shrink-0">
+                    ${escapeHtml(initial)}
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      ${showCompany ? `<h3 class="text-[15px] font-bold text-slate-900 leading-snug truncate group-hover:text-brand-600 transition">${escapeHtml(c.company_name || 'Unnamed Company')}</h3>` : ''}
+                      ${c.archived ? '<span class="badge bg-slate-200 text-slate-600 shrink-0">Archived</span>' : ''}
+                    </div>
+                    ${catBadgeText ? `<p class="text-xs text-slate-500 truncate mt-0.5">${escapeHtml(catBadgeText)}</p>` : ''}
+                  </div>
+                  ${showStatus ? `<span class="badge ${statusBg} shrink-0">${escapeHtml(c.status || 'New')}</span>` : ''}
                 </div>
 
-                <!-- Follow-up info & Dates -->
-                <div class="text-xs text-slate-500 flex items-center gap-3 shrink-0">
-                  ${showFollowup && c.next_followup_formatted ? `
-                    <span class="text-amber-700 font-semibold flex items-center gap-1" title="Next follow-up date">
-                      📅 Follow-up: ${c.next_followup_formatted}
-                    </span>
-                  ` : ''}
-                  ${showCreated && c.first_seen_formatted ? `<span>Added ${c.first_seen_formatted}</span>` : ''}
-                  ${showUpdated && c.last_seen_formatted ? `<span>Updated ${c.last_seen_formatted}</span>` : ''}
-                </div>
+                ${facts.length ? `<div class="space-y-1.5 text-xs">${facts.join('')}</div>` : '<p class="text-xs text-slate-400 italic">No contact details captured yet</p>'}
 
-              </div>
+                <div class="flex-1"></div>
 
-              <!-- Quick Meta Chips -->
-              <div class="mt-3 flex items-center gap-3 flex-wrap text-xs text-slate-500">
-                ${showWebsite && c.website ? `
-                  <a href="${escapeHtml(c.website.startsWith('http') ? c.website : 'https://' + c.website)}" target="_blank" onclick="event.stopPropagation()" class="text-brand-600 hover:underline flex items-center gap-1 font-medium">
-                    🌐 ${escapeHtml(c.website.replace(/^https?:\/\//, ''))} ↗
-                  </a>
+                ${showFollowup && c.next_followup_formatted ? `
+                  <div class="text-xs font-semibold text-amber-700 bg-amber-50 border border-amber-100 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5">
+                    <span>📅</span> Follow up by ${c.next_followup_formatted}
+                  </div>
                 ` : ''}
-                ${showEmail && c.email_count > 0 ? `<span class="flex items-center gap-1 font-medium text-slate-600">✉️ ${c.email_count} email${c.email_count > 1 ? 's' : ''}</span>` : ''}
-                ${showPhone && c.phone_count > 0 ? `<span class="flex items-center gap-1 font-medium text-slate-600">📞 ${c.phone_count} phone${c.phone_count > 1 ? 's' : ''}</span>` : ''}
-                ${showSocials && c.social_count > 0 ? `<span class="flex items-center gap-1 font-medium text-slate-600">🔗 ${c.social_count} social${c.social_count > 1 ? 's' : ''}</span>` : ''}
-                ${showNotes && c.note_count > 0 ? `<span class="flex items-center gap-1 font-medium text-brand-700 bg-brand-50 px-2 py-0.5 rounded">📝 ${c.note_count} note${c.note_count > 1 ? 's' : ''}</span>` : ''}
-                ${showLocation && c.locations && c.locations.length ? `<span class="text-slate-400">📍 ${escapeHtml(c.locations.join(', '))}</span>` : ''}
+
+                <!-- Footer -->
+                <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+                  <span>${showCreated && c.first_seen_formatted ? `Added ${c.first_seen_formatted}` : ''}</span>
+                  <span class="flex items-center gap-2">
+                    ${showNotes && c.note_count > 0 ? `<span class="font-medium text-brand-700">📝 ${c.note_count}</span>` : ''}
+                    ${showUpdated && c.last_seen_formatted ? `<span>Updated ${c.last_seen_formatted}</span>` : ''}
+                  </span>
+                </div>
               </div>
             </div>
           `;
@@ -1805,6 +2326,27 @@
       if (s.includes('follow') || s.includes('progress')) return 'bg-amber-100 text-amber-800';
       if (s.includes('lost') || s.includes('junk')) return 'bg-rose-100 text-rose-800';
       return 'bg-slate-100 text-slate-800';
+    }
+
+    // Solid accent (card top strip) and light tint (avatar) for the same status families as getStatusBadge.
+    function getStatusAccent(status) {
+      const s = (status || '').toLowerCase();
+      if (s === 'new') return 'bg-sky-400';
+      if (s.includes('contact')) return 'bg-teal-400';
+      if (s.includes('qualif') || s.includes('interest')) return 'bg-emerald-400';
+      if (s.includes('follow') || s.includes('progress')) return 'bg-amber-400';
+      if (s.includes('lost') || s.includes('junk')) return 'bg-rose-400';
+      return 'bg-slate-300';
+    }
+
+    function getStatusTint(status) {
+      const s = (status || '').toLowerCase();
+      if (s === 'new') return 'bg-sky-50 text-sky-700';
+      if (s.includes('contact')) return 'bg-teal-50 text-teal-700';
+      if (s.includes('qualif') || s.includes('interest')) return 'bg-emerald-50 text-emerald-700';
+      if (s.includes('follow') || s.includes('progress')) return 'bg-amber-50 text-amber-700';
+      if (s.includes('lost') || s.includes('junk')) return 'bg-rose-50 text-rose-700';
+      return 'bg-slate-100 text-slate-700';
     }
 
     // ==========================================
@@ -1875,6 +2417,10 @@
 
         // Notes timeline
         renderNotesTimeline(crm.notes || []);
+        // "Compose new note" box -- not a field mirroring the company record, so nothing above
+        // already overwrites it; without this it would still hold whatever was typed for
+        // whichever company you had open before.
+        document.getElementById('new-note-text').value = '';
 
         window.scrollTo({ top: 0, behavior: 'smooth' });
         if (!fromHistory) pushRoute();
@@ -1920,11 +2466,6 @@
       if (!currentCompanyId || !currentCompanyData) return;
       const name = currentCompanyData.company?.company_name || 'this company';
       if (!confirm(`Delete “${name}”? This cannot be undone.`)) return;
-      const confirmation = prompt(`Type the company's name exactly to confirm permanent deletion: “${name}”`);
-      if (confirmation === null || confirmation.trim() !== name) {
-        toast('Name did not match. Nothing was deleted.', 'info');
-        return;
-      }
       try {
         const response = await fetch(`/api/companies/${encodeURIComponent(currentCompanyId)}`, {method: 'DELETE'});
         const data = await response.json();

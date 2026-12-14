@@ -179,7 +179,7 @@ NOTE: if you add multiple sources for the same company - all details will be mer
 
 7. Use **Archive** on a company record to hide it from the default company list. Archived companies remain available for duplicate matching when new sources are processed. Expand **Advanced search** and turn on **Show archived** to find or restore one.
 
-8. Use **Delete company** to permanently remove a company record (and its CRM data). You must type the company's exact name to confirm — this cannot be undone, so archive instead if you just want it out of the way.
+8. Use **Delete company** to permanently remove a company record (and its CRM data). Confirm once in a dialog — this cannot be undone, so archive instead if you just want it out of the way.
 
 <!-- Screenshot: company details and follow-up controls -->
 
@@ -193,7 +193,7 @@ NOTE: if you add multiple sources for the same company - all details will be mer
 
 ### 3. Manage contacts
 
-The **Contacts** tab tracks people separately from companies — useful for leads you meet outside a company page, like a forum post or a social media DM.
+The **Contacts** tab tracks people separately from companies — useful for leads you meet outside a company page, like a forum post or a social media DM. Click the **Name**, **Status**, or **Next follow-up** column headers in the contacts table to sort by that column; click the same header again to reverse the direction.
 
 1. Open **Contacts** and click **New contact**.
 
@@ -203,7 +203,19 @@ The **Contacts** tab tracks people separately from companies — useful for lead
 
 4. To add more information to a contact later — a new website you found, a topic from a DM — paste it into **Outreach history** and press **Add history entry**. This logs the raw text as a timestamped entry *and* asks the AI to catalog any new emails, websites, URLs, or topics straight into the contact's fields. If the AI endpoint is unreachable, the entry is still logged; nothing is lost, you can add the details by hand later.
 
-5. Use **Delete contact** to permanently remove a contact record. You must type the contact's exact name to confirm.
+5. Don't want to wait for each AI pass? Press **Add to queue** instead of **Extract into fields** / **Add history entry**.
+   - On a **new** contact, this saves it immediately — with a placeholder "⏳ Processing…" name if you haven't typed one — and queues the AI extraction to fill in the name and other fields in the background. You land on that same contact (not back in the list), where the **Outreach history** box's own **Add to queue** button lets you keep pasting more sources into it, one after another, without ever waiting.
+   - On an **existing** contact, the outreach entry is logged immediately and AI cataloging runs in the background. Either way you stay put.
+   A ⏳ button appears in the top-right of the header whenever something is still queued or needs attention — click it to see what's processing, open any of those contacts directly, or dismiss a failed one. If you're still viewing an affected contact when its job finishes, its fields refresh automatically.
+   You can press **Save** even before a name has come in, as long as something is still queued for it — it's only rejected if there's no name *and* nothing queued to supply one. **Save** keeps you on the contact so you can keep pasting more sources; **Save and go back** does the same save and then returns you to the contacts list.
+
+6. Use **Contact Notes** to keep a running, dated log of calls and touches with a contact — the same chronological, editable note log used on companies. Add a note, or edit/delete an existing one in place.
+
+7. If the AI spots a shared connection in text you pasted — a phrase like "mutual friend", "we both know X", or "introduced by X" — a **Mutual Friends** panel appears automatically at the top of the contact, listing the names it found. It only shows up when something was actually found; there's nothing to fill in by hand.
+
+8. Use **Delete contact** to permanently remove a contact record. You must confirm once in a dialog — there's no "type the name" step, since deleting is already a deliberate, two-click action.
+
+9. **Backfill categories**, under **Settings → Contact categories**, re-checks every contact that already has notes or outreach history but no category yet — the AI re-reads that existing text and maps it into your category taxonomy, without you pasting anything new. It skips contacts that already have a category, and contacts with no stored text to work from. It's meant as a one-off cleanup rather than something you'll reach for often — ordinary category mapping now happens automatically as new sources come in (see step 4 and 5 above), including filling in a category that's still missing when it's first discovered.
 
 ## More detail
 
