@@ -225,3 +225,9 @@ See [detailed procedures, merging behavior, the UK publisher example, and data/l
 
 - [macOS package and setup](docs/MACOS.md)
 - [Linux package and setup](docs/LINUX.md)
+
+## Deploying this online
+
+Everything above assumes local or LAN use, with no login. To host it somewhere reachable from
+the internet — login, where to put your AI API key, Docker, automatic HTTPS, your domain, and
+automated backups — see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).

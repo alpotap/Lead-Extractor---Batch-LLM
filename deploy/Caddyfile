@@ -1,0 +1,8 @@
+# Caddy requests and renews the Let's Encrypt certificate for this domain automatically --
+# no certbot, no manual renewal cron, nothing else to configure. It just needs:
+#   1. LEAD_EXTRACTOR_DOMAIN set in .env to a real domain/subdomain you own
+#   2. that domain's DNS A/AAAA record pointing at this machine's public IP
+#   3. ports 80 and 443 reachable from the internet (open in any cloud firewall/security group)
+{$LEAD_EXTRACTOR_DOMAIN} {
+	reverse_proxy app:8502
+}

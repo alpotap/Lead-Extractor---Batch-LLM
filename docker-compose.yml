@@ -1,0 +1,56 @@
+# Local testing:        docker compose up --build
+# Production (with TLS): docker compose --profile prod up --build -d
+#
+# The `app` service alone is enough to try the whole thing locally at http://localhost:8502.
+# The `caddy` and `backup` services only start with --profile prod, once you have a real
+# domain (LEAD_EXTRACTOR_DOMAIN in .env) pointed at this machine -- see docs/DEPLOYMENT.md.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      LEAD_EXTRACTOR_DATA_PATH: /data
+    volumes:
+      - leaddata:/data
+    ports:
+      # Bound to localhost only: in production, Caddy (below) is what the internet reaches,
+      # over HTTPS on 80/443. This stays open just so you can still hit the app directly over
+      # plain HTTP for local testing, or from the host itself (e.g. an SSH tunnel) in prod.
+      - "127.0.0.1:8502:8502"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ["prod"]
+    depends_on: [app]
+    env_file:
+      - .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    build: .
+    restart: unless-stopped
+    profiles: ["prod"]
+    env_file:
+      - .env
+    environment:
+      LEAD_EXTRACTOR_DATA_PATH: /data
+      LEAD_EXTRACTOR_BACKUP_DIR: /backups
+    volumes:
+      - leaddata:/data
+      - backups:/backups
+    entrypoint: ["python", "scripts/backup_scheduler.py"]
+
+volumes:
+  leaddata:
+  backups:
+  caddy_data:
+  caddy_config:

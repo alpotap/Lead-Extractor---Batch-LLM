@@ -55,13 +55,20 @@ def load_settings() -> dict[str, Any]:
     settings["ollama_url"] = api_url
     secrets = read_json(SECRETS_PATH, {})
     api_key = str(secrets.get("api_key", secrets.get("ollama_api_key", ""))) if isinstance(secrets, dict) else ""
+    # An env var wins over the secrets file -- the only way to supply a key on a host where you
+    # can't (or don't want to) leave plaintext files on disk, e.g. a container's env var set
+    # through the hosting platform's own dashboard/CLI rather than committed anywhere.
+    env_api_key = os.environ.get("LEAD_EXTRACTOR_API_KEY", "").strip()
+    if env_api_key:
+        api_key = env_api_key
     settings["api_key"] = api_key
     settings["ollama_api_key"] = api_key
     settings["duplicate_weights"] = {
         **DEFAULT_SETTINGS["duplicate_weights"],
         **(loaded.get("duplicate_weights") or {}),
     }
-    settings["data_path"] = str(Path(os.path.expandvars(settings["data_path"])).expanduser())
+    env_data_path = os.environ.get("LEAD_EXTRACTOR_DATA_PATH", "").strip()
+    settings["data_path"] = str(Path(os.path.expandvars(env_data_path or settings["data_path"])).expanduser())
     return settings
 
 

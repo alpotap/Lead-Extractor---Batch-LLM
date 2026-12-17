@@ -20,12 +20,24 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
+import os
+
 import uvicorn
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from starlette.background import BackgroundTask
+from starlette.middleware.base import BaseHTTPMiddleware
 from fastapi.staticfiles import StaticFiles
+
+from services.auth import (
+    SESSION_COOKIE_NAME,
+    SESSION_MAX_AGE_SECONDS,
+    auth_enabled,
+    check_password,
+    create_session_token,
+    verify_session_token,
+)
 
 from models.lead import (
     DEFAULT_STATUSES,
@@ -97,13 +109,94 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Lead Extractor", version=APP_VERSION, lifespan=lifespan)
+
+# Unset (local/LAN use): permissive, matching this app's original trust model. Set in production
+# (LEAD_EXTRACTOR_DOMAIN) once a real domain is configured -- the same domain Caddy requests a
+# Let's Encrypt cert for. Needed once login is in play: wildcard origins plus credentialed
+# requests would otherwise let any site a logged-in user visits read this app's API responses.
+_PUBLIC_DOMAIN = os.environ.get("LEAD_EXTRACTOR_DOMAIN", "").strip()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=[f"https://{_PUBLIC_DOMAIN}"] if _PUBLIC_DOMAIN else ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+_AUTH_EXEMPT_PATHS = {"/login", "/api/login", "/api/auth/status"}
+
+
+class _AuthMiddleware(BaseHTTPMiddleware):
+    """Gates every route behind the session cookie once LEAD_EXTRACTOR_AUTH_PASSWORD is set.
+
+    A no-op when it isn't -- the app behaves exactly as it always has for local/LAN use.
+    """
+
+    async def dispatch(self, request: Request, call_next):
+        if not auth_enabled() or request.url.path in _AUTH_EXEMPT_PATHS:
+            return await call_next(request)
+        if verify_session_token(request.cookies.get(SESSION_COOKIE_NAME, "")):
+            return await call_next(request)
+        if request.url.path.startswith("/api/"):
+            return JSONResponse({"detail": "Authentication required"}, status_code=401)
+        return RedirectResponse("/login", status_code=303)
+
+
+app.add_middleware(_AuthMiddleware)
+
+_LOGIN_PAGE_HTML = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lead Extractor — Sign in</title>
+<style>
+  body {{ font-family: system-ui, sans-serif; background: #f8fafc; display: flex; align-items: center; justify-content: center; min-height: 100vh; margin: 0; }}
+  form {{ background: #fff; padding: 2rem; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.1); width: 100%; max-width: 320px; }}
+  h1 {{ font-size: 1.1rem; margin: 0 0 1.25rem; color: #0f172a; }}
+  input {{ width: 100%; box-sizing: border-box; padding: .6rem .75rem; border: 1px solid #cbd5e1; border-radius: 8px; font-size: .95rem; margin-bottom: .75rem; }}
+  button {{ width: 100%; padding: .6rem; background: #2563eb; color: #fff; border: none; border-radius: 8px; font-weight: 600; cursor: pointer; }}
+  button:hover {{ background: #1d4ed8; }}
+  .error {{ color: #dc2626; font-size: .85rem; margin: -.4rem 0 .75rem; }}
+</style></head>
+<body>
+  <form method="post" action="/api/login">
+    <h1>Lead Extractor</h1>
+    {error_html}
+    <input type="password" name="password" placeholder="Password" autofocus required>
+    <button type="submit">Sign in</button>
+  </form>
+</body></html>"""
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(error: str = "") -> HTMLResponse:
+    error_html = '<p class="error">Incorrect password.</p>' if error else ""
+    return HTMLResponse(_LOGIN_PAGE_HTML.format(error_html=error_html))
+
+
+@app.post("/api/login")
+async def api_login(request: Request) -> RedirectResponse:
+    form = await request.form()
+    password = str(form.get("password", ""))
+    if not check_password(password):
+        return RedirectResponse("/login?error=1", status_code=303)
+    response = RedirectResponse("/", status_code=303)
+    response.set_cookie(
+        SESSION_COOKIE_NAME, create_session_token(),
+        max_age=SESSION_MAX_AGE_SECONDS, httponly=True, samesite="lax",
+        secure=request.url.scheme == "https",
+    )
+    return response
+
+
+@app.post("/api/logout")
+def api_logout() -> RedirectResponse:
+    response = RedirectResponse("/login", status_code=303)
+    response.delete_cookie(SESSION_COOKIE_NAME)
+    return response
+
+
+@app.get("/api/auth/status")
+def api_auth_status() -> dict[str, Any]:
+    return {"enabled": auth_enabled()}
 
 _cache_lock = threading.Lock()
 _company_summaries_cache: list[dict[str, Any]] | None = None

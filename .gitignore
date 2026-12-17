@@ -4,6 +4,8 @@ __pycache__/
 venv/
 .streamlit/secrets.toml
 config/secrets.json
+config/.session_secret
+.env
 # Never commit local lead data or runtime-generated records.
 LeadData/
 data/

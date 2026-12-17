@@ -3,3 +3,4 @@ playwright>=1.48,<2
 fastapi>=0.115
 uvicorn>=0.30
 watchdog>=4.0,<7
+python-multipart>=0.0.9,<1

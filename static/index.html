@@ -905,7 +905,10 @@
         </div>
 
         <div class="pt-2 border-t border-slate-100 flex items-center justify-between">
-          <button onclick="rebuildDatabase()" class="text-xs text-red-600 hover:underline font-medium">Rebuild from saved data</button>
+          <div class="flex items-center gap-3">
+            <button onclick="rebuildDatabase()" class="text-xs text-red-600 hover:underline font-medium">Rebuild from saved data</button>
+            <button onclick="logOut()" id="settings-logout-btn" class="hidden text-xs text-slate-500 hover:underline font-medium">Log out</button>
+          </div>
           <div class="flex gap-2">
             <button onclick="closeSettingsModal()" class="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold hover:bg-slate-50">Cancel</button>
             <button onclick="saveAppSettings()" class="px-4 py-2 bg-brand-500 hover:bg-brand-600 text-white rounded-lg text-xs font-semibold">Save Settings</button>
@@ -1315,7 +1318,10 @@
         subcategoryFilter.value = selectedSubcategory;
         document.getElementById('contacts-count').textContent = `${data.total} contacts`;
         document.getElementById('contacts-tbody').innerHTML = data.contacts.map(c => {
-          const name = `${c.first_name || ''} ${c.last_name || ''}`.trim() || (c.name_pending ? '⏳ Processing…' : 'Unnamed contact');
+          // Last name first, matching how the list is sorted by default -- "First Last" would
+          // put the part you're actually scanning for (the surname) second, making an
+          // alphabetically-sorted list hard to visually track down the page.
+          const name = (c.last_name && c.first_name ? `${c.last_name}, ${c.first_name}` : `${c.last_name || ''}${c.first_name || ''}`) || (c.name_pending ? '⏳ Processing…' : 'Unnamed contact');
           const profiles = c.profile_urls || (c.profile_url ? [c.profile_url] : []);
           const phones = c.phones || (c.phone ? [c.phone] : []);
           return `<tr onclick="openContact('${escapeJs(c.contact_id)}')" class="cursor-pointer hover:bg-brand-50/50"><td class="px-4 py-3 font-semibold${c.name_pending ? ' text-amber-600' : ''}">${escapeHtml(name)}</td><td class="px-4 py-3">${escapeHtml((c.organization_category || '').replace(/_/g, ' ') || '—')}</td><td class="px-4 py-3">${escapeHtml((c.subcategory || '').replace(/_/g, ' ') || '—')}</td><td class="px-4 py-3"><span class="badge ${getStatusBadge(c.status)}">${escapeHtml(c.status || 'New')}</span></td><td class="px-4 py-3">${profiles.length ? `<button onclick="event.stopPropagation(); openContactUrl('${escapeJs(profiles[0])}')" class="text-brand-600 underline">Open profile${profiles.length > 1 ? ` (+${profiles.length - 1})` : ''}</button>` : '—'}</td><td class="px-4 py-3">${escapeHtml(phones[0] || '—')}${phones.length > 1 ? ` (+${phones.length - 1})` : ''}</td><td class="px-4 py-3">${escapeHtml(c.next_followup || '—')}</td></tr>`;
@@ -3390,6 +3396,9 @@
 
     async function openSettingsModal() {
       document.getElementById('settings-modal').classList.remove('hidden');
+      fetch('/api/auth/status').then(r => r.json()).then(authData => {
+        document.getElementById('settings-logout-btn').classList.toggle('hidden', !authData.enabled);
+      }).catch(() => {});
       try {
         const res = await fetch('/api/settings');
         const data = await res.json();
@@ -3458,6 +3467,11 @@
 
     function closeSettingsModal() {
       document.getElementById('settings-modal').classList.add('hidden');
+    }
+
+    async function logOut() {
+      try { await fetch('/api/logout', {method: 'POST'}); } catch { /* best effort */ }
+      window.location.href = '/login';
     }
 
     function onRestoreArchiveSelected() {
